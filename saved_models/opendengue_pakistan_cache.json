@@ -1,0 +1,205 @@
+{
+  "synced_at_utc": "2026-12-01T16:37:27.935163+00:00",
+  "dataset_version": "V1_3_1",
+  "who_report_date": "2026-10-16",
+  "source_url": "https://ndownloader.figshare.com/files/71041980",
+  "monthly": [
+    {
+      "ds": "2023-06-01",
+      "y": 528
+    },
+    {
+      "ds": "2023-07-01",
+      "y": 960
+    },
+    {
+      "ds": "2023-08-01",
+      "y": 602
+    },
+    {
+      "ds": "2023-09-01",
+      "y": 953
+    },
+    {
+      "ds": "2023-10-01",
+      "y": 1658
+    },
+    {
+      "ds": "2023-11-01",
+      "y": 1397
+    },
+    {
+      "ds": "2023-12-01",
+      "y": 540
+    },
+    {
+      "ds": "2024-01-01",
+      "y": 342
+    },
+    {
+      "ds": "2024-02-01",
+      "y": 374
+    },
+    {
+      "ds": "2024-03-01",
+      "y": 282
+    },
+    {
+      "ds": "2024-04-01",
+      "y": 823
+    },
+    {
+      "ds": "2024-05-01",
+      "y": 7675
+    },
+    {
+      "ds": "2024-06-01",
+      "y": 3252
+    },
+    {
+      "ds": "2024-07-01",
+      "y": 3106
+    },
+    {
+      "ds": "2024-08-01",
+      "y": 6470
+    },
+    {
+      "ds": "2024-09-01",
+      "y": 8986
+    },
+    {
+      "ds": "2024-10-01",
+      "y": 15361
+    },
+    {
+      "ds": "2024-11-01",
+      "y": 7733
+    },
+    {
+      "ds": "2024-12-01",
+      "y": 4029
+    },
+    {
+      "ds": "2025-01-01",
+      "y": 2803
+    }
+  ],
+  "annual": [
+    {
+      "year": 1994,
+      "cases": 145,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 1995,
+      "cases": 76,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 1997,
+      "cases": 251,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2003,
+      "cases": 17,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2004,
+      "cases": 25,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2005,
+      "cases": 3940,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2006,
+      "cases": 1931,
+      "definition": "Confirmed"
+    },
+    {
+      "year": 2007,
+      "cases": 1199,
+      "definition": "Confirmed"
+    },
+    {
+      "year": 2008,
+      "cases": 1795,
+      "definition": "Confirmed"
+    },
+    {
+      "year": 2009,
+      "cases": 946,
+      "definition": "Confirmed"
+    },
+    {
+      "year": 2010,
+      "cases": 9785,
+      "definition": "Confirmed"
+    },
+    {
+      "year": 2011,
+      "cases": 24928,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2012,
+      "cases": 3764,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2013,
+      "cases": 28883,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2014,
+      "cases": 4128,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2015,
+      "cases": 13088,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2016,
+      "cases": 9260,
+      "definition": "Confirmed"
+    },
+    {
+      "year": 2017,
+      "cases": 25023,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2018,
+      "cases": 6054,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2019,
+      "cases": 48330,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2020,
+      "cases": 45121,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2021,
+      "cases": 53682,
+      "definition": "Suspected and confirmed"
+    },
+    {
+      "year": 2022,
+      "cases": 78802,
+      "definition": "Suspected and confirmed"
+    }
+  ]
+}

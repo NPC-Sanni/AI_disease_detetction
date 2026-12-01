@@ -2523,4 +2523,83 @@
   animation: fade 0.2s ease;
 }
 
+/* Data Ingestion & External Sync */
+.sample-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ingest-form {
+  display: grid;
+  gap: 12px;
+}
+
+.csv-dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 20px 14px;
+  border: 1.5px dashed #a8c6b8;
+  border-radius: 10px;
+  background: #f6faf8;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.csv-dropzone:hover {
+  border-color: var(--green);
+  background: #edf6f2;
+}
+
+.csv-dropzone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.csv-dropzone strong {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.csv-dropzone small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.sync-info-box {
+  background: #f8faf8;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 12px;
+}
+
+.sync-status-panel {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f4faf7;
+  border: 1px solid #cce6da;
+}
+
+.sync-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sync-meta-row small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
 

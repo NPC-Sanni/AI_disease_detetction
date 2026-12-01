@@ -26,6 +26,7 @@ if str(BASE_DIR) not in sys.path:
 from pipeline import InfectiousDiseaseSystem
 import db_client
 import auth_service
+import ingestion_service
 
 
 # Global system instance singleton
@@ -163,6 +164,33 @@ class AuthResponse(BaseModel):
     message: str
 
 
+class CsvIngestRequest(BaseModel):
+    filename: str = Field("hospital_upload.csv", description="Uploaded CSV filename")
+    csv_content: str = Field(..., min_length=5, description="Raw CSV text content")
+    mode: Literal["auto", "clinical", "single_ts", "dual_ts"] = Field(
+        "auto",
+        description="Ingestion mode (auto-detects clinical patient records vs. time-series surveillance counts)"
+    )
+    disease_hint: Literal["Auto", "Dengue", "Typhoid"] = Field(
+        "Auto",
+        description="Target disease when uploading a single-disease time-series CSV"
+    )
+    horizon: int = Field(6, ge=1, le=24, description="Forecast horizon in months")
+    apply_to_dashboard: bool = Field(
+        True,
+        description="Whether to update active in-memory forecasters for the dashboard"
+    )
+
+
+class OpenDengueSyncRequest(BaseModel):
+    horizon: int = Field(6, ge=1, le=24, description="Forecast horizon in months")
+    apply_to_dashboard: bool = Field(True, description="Update active Dengue forecaster with synced data")
+    merge_with_local: bool = Field(
+        False,
+        description="Combine OpenDengue Pakistan records with local baseline series"
+    )
+
+
 
 # ---------------------------------------------------------------------------
 # API Routes
@@ -172,7 +200,7 @@ class AuthResponse(BaseModel):
 def root_info():
     """System overview and quick access links."""
     return {
-        "project": "AI-Based Infectious Disease Detection & Outbreak Monitoring System",
+        "project": "Syndromic Event Early Warning System",
         "institution": "National University of Modern Languages (NUML)",
         "status": "Online",
         "documentation": "/docs",
@@ -183,9 +211,13 @@ def root_info():
             "auth_register": "/api/v1/auth/register (POST)",
             "auth_me": "/api/v1/auth/me (GET)",
             "patient_screening": "/api/v1/patient/screen (POST)",
+            "csv_ingest": "/api/v1/ingest/csv (POST)",
+            "csv_sample_templates": "/api/v1/ingest/sample-templates (GET)",
+            "opendengue_who_sync": "/api/v1/sync/opendengue (POST)",
             "dengue_forecast": "/api/v1/forecast/dengue (GET)",
             "typhoid_forecast": "/api/v1/forecast/typhoid (GET)",
             "surveillance_summary": "/api/v1/surveillance/summary (GET)",
+            "surveillance_reset": "/api/v1/surveillance/reset (POST)",
             "surveillance_regions": "/api/v1/surveillance/regions (GET)",
             "recent_alerts": "/api/v1/alerts (GET)",
             "recent_patients": "/api/v1/patients/recent (GET)"
@@ -983,6 +1015,110 @@ def get_surveillance_regions(
         }
     except Exception as ex:
         raise HTTPException(status_code=500, detail=f"Failed to compile surveillance regions: {str(ex)}")
+
+
+@app.post("/api/v1/ingest/csv", tags=["Data Ingestion & External Sync"])
+def ingest_csv_data(payload: CsvIngestRequest):
+    """
+    ### Batch Hospital CSV Ingestion (Phase 1, 2 & 3)
+    Evaluates an uploaded hospital CSV file automatically:
+    - **Clinical Patient CSV**: Runs Phase 3 SVM identification (`predict_batch`) for every patient row,
+      and if dates are included (>= 3 months), aggregates monthly cases for forecasting & Z-score alerts.
+    - **Surveillance Time-Series CSV**: Refits Holt-Winters / SARIMA on the uploaded monthly series,
+      computes Z-score historical anomalies, and produces updated multi-month outbreak forecasts.
+    """
+    disease_system = get_system()
+    try:
+        return ingestion_service.ingest_csv_payload(
+            system=disease_system,
+            csv_content=payload.csv_content,
+            filename=payload.filename,
+            mode=payload.mode,
+            disease_hint=payload.disease_hint,
+            horizon=payload.horizon,
+            apply_to_dashboard=payload.apply_to_dashboard,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as ex:
+        raise HTTPException(status_code=500, detail=f"CSV ingestion failed: {str(ex)}")
+
+
+@app.get("/api/v1/ingest/sample-templates", tags=["Data Ingestion & External Sync"])
+def get_csv_sample_templates():
+    """Returns ready-to-use sample CSV templates for clinical batch screening and surveillance forecasting."""
+    clinical_sample = (
+        "Patient_Code,Date,Age,Gender,Fever_Duration,Skin_Manifestation,Platelet_Count,WBC\n"
+        "HOSP-001,2026-07-04,26,Male,4,yes,85000,3200\n"
+        "HOSP-002,2026-07-11,42,Female,14,no,210000,7800\n"
+        "HOSP-003,2026-08-03,19,Male,3,yes,92000,3500\n"
+        "HOSP-004,2026-08-18,35,Female,12,no,195000,8200\n"
+        "HOSP-005,2026-09-02,29,Male,5,yes,78000,2900\n"
+        "HOSP-006,2026-09-19,51,Female,16,no,220000,7400\n"
+    )
+    surveillance_sample = (
+        "ds,Dengue,Typhoid\n"
+        "2024-07-01,2904,412\n"
+        "2024-08-01,5710,489\n"
+        "2024-09-01,9671,520\n"
+        "2024-10-01,15047,610\n"
+        "2024-11-01,7661,545\n"
+        "2024-12-01,4929,398\n"
+        "2025-01-01,3743,355\n"
+        "2025-02-01,2496,312\n"
+        "2025-03-01,615,340\n"
+        "2025-04-01,431,375\n"
+        "2025-05-01,499,410\n"
+        "2025-06-01,598,448\n"
+        "2025-07-01,1029,490\n"
+        "2025-08-01,1015,512\n"
+        "2025-09-01,3275,580\n"
+        "2025-10-01,7780,640\n"
+        "2025-11-01,5115,530\n"
+        "2025-12-01,884,405\n"
+        "2026-01-01,1218,360\n"
+        "2026-02-01,304,310\n"
+        "2026-03-01,283,335\n"
+        "2026-04-01,1618,390\n"
+        "2026-05-01,1949,425\n"
+        "2026-06-01,1171,460\n"
+    )
+    return {
+        "clinical_template": {"filename": "sample_clinical_patients.csv", "content": clinical_sample},
+        "surveillance_template": {"filename": "sample_monthly_surveillance.csv", "content": surveillance_sample},
+    }
+
+
+@app.post("/api/v1/sync/opendengue", tags=["Data Ingestion & External Sync"])
+def sync_opendengue_who(payload: OpenDengueSyncRequest):
+    """
+    ### OpenDengue & WHO Global Dengue Observatory Live Sync
+    Fetches standardized Pakistan national/monthly Dengue surveillance data from OpenDengue
+    (Figshare v2 repository) alongside the latest WHO Global Dengue Observatory report date,
+    refits Phase 1 forecasting, and evaluates Phase 2 Z-score outbreak anomalies.
+    """
+    disease_system = get_system()
+    try:
+        return ingestion_service.sync_opendengue_pakistan(
+            system=disease_system,
+            horizon=payload.horizon,
+            apply_to_dashboard=payload.apply_to_dashboard,
+            merge_with_local=payload.merge_with_local,
+        )
+    except Exception as ex:
+        raise HTTPException(status_code=500, detail=f"OpenDengue/WHO sync failed: {str(ex)}")
+
+
+@app.post("/api/v1/surveillance/reset", tags=["Data Ingestion & External Sync"])
+def reset_surveillance_models():
+    """Restores Dengue and Typhoid forecasters to their original pre-trained baseline models."""
+    disease_system = get_system()
+    disease_system.dengue_forecaster.reset_runtime_state()
+    disease_system.typhoid_forecaster.reset_runtime_state()
+    return {
+        "success": True,
+        "message": "Forecasters restored to baseline datasets and pre-trained models."
+    }
 
 
 @app.get("/api/v1/alerts", tags=["Cloud Database Integration"])

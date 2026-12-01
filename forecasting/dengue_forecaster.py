@@ -11,6 +11,22 @@ class DengueForecaster:
         self.model_path = model_path or config.DENGUE_FORECAST_MODEL
         self.model = self._load_or_train()
         self._historical_df = None
+        self.data_source = "baseline_csv"
+
+    def set_runtime_state(self, df: pd.DataFrame, fitted_model, source: str = "uploaded_csv") -> None:
+        """Overrides active series and fitted model in memory for live ingestion or sync."""
+        clean_df = df.copy()
+        clean_df["ds"] = pd.to_datetime(clean_df["ds"])
+        clean_df["y"] = pd.to_numeric(clean_df["y"], errors="coerce").fillna(0.0)
+        self._historical_df = clean_df.sort_values("ds").reset_index(drop=True)
+        self.model = fitted_model
+        self.data_source = source
+
+    def reset_runtime_state(self) -> None:
+        """Restores the original baseline dataset and pre-trained model artifact."""
+        self.model = self._load_or_train()
+        self._historical_df = None
+        self.data_source = "baseline_csv"
 
     def _load_or_train(self):
         # Try primary path
@@ -61,6 +77,7 @@ class DengueForecaster:
         std_val = float(df["y"].std())
         return {
             "disease": "Dengue",
+            "data_source": self.data_source,
             "mean": round(mean_val, 1),
             "std": round(std_val, 1),
             "total_months": len(df),
