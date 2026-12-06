@@ -141,70 +141,132 @@ def _build_preprocessor(features):
     )
 
 
+def _select_validation_threshold(y_val, val_dengue_probs, dengue_label="Dengue", target_recall=0.90):
+    """
+    Selects decision threshold on the validation split (never the test set).
+    Rule: among thresholds achieving Dengue recall >= target_recall (0.90), choose the one
+    maximizing Dengue F2 score (ties broken toward 0.50); if none reach target_recall,
+    choose the threshold maximizing F2.
+    """
+    y_bin = (y_val == dengue_label).astype(int)
+    candidates = np.round(np.arange(0.10, 0.91, 0.01), 2)
+    best_th = 0.50
+    best_f2 = -1.0
+    fallback_th = 0.50
+    fallback_f2 = -1.0
+
+    for th in candidates:
+        pred_bin = (val_dengue_probs >= th).astype(int)
+        tp = int(((pred_bin == 1) & (y_bin == 1)).sum())
+        fp = int(((pred_bin == 1) & (y_bin == 0)).sum())
+        fn = int(((pred_bin == 0) & (y_bin == 1)).sum())
+        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        f2 = (5 * prec * rec) / (4 * prec + rec + 1e-12) if (prec + rec) > 0 else 0.0
+
+        if f2 > fallback_f2:
+            fallback_f2 = f2
+            fallback_th = float(th)
+
+        if rec >= target_recall:
+            if (f2 > best_f2 + 1e-9) or (abs(f2 - best_f2) <= 1e-9 and abs(th - 0.50) < abs(best_th - 0.50)):
+                best_f2 = f2
+                best_th = float(th)
+
+    if best_f2 >= 0:
+        return round(best_th, 4), f"max_f2_with_recall>={target_recall:.2f} (val_F2={best_f2:.4f})", True
+    return round(fallback_th, 4), f"max_f2_fallback (val_F2={fallback_f2:.4f})", False
+
+
 def train_identification_model(include_labs: bool = False):
     """
     Trains and compares clinical identification classifiers (LogisticRegression,
-    RandomForestClassifier, CalibratedSVC) on the same stratified split, picks the
-    best model by balanced accuracy and Dengue recall/precision, and saves the artifact.
+    RandomForestClassifier, CalibratedSVC) using a Train/Validation/Test split.
+    Decision threshold is chosen strictly on the validation split and evaluated once on held-out test.
     """
     X, y, features = load_and_preprocess_clinical_data(include_labs=include_labs)
     dengue_label = "Dengue"
     typhoid_label = "Typhoid"
 
-    # Stratified Train/Test split (80/20)
-    X_train, X_test, y_train, y_test = train_test_split(
+    # Stratified Train+Val (80%) / Held-out Test (20%)
+    X_train_full, X_test, y_train_full, y_test = train_test_split(
         X, y, test_size=0.20, random_state=42, stratify=y
     )
+    # Stratified Train (64%) / Validation (16%) for threshold selection
+    X_tr, X_val, y_tr, y_val = train_test_split(
+        X_train_full, y_train_full, test_size=0.20, random_state=42, stratify=y_train_full
+    )
 
-    optimal_threshold = 0.50
-    print(f"\nUsing balanced decision threshold: {optimal_threshold:.4f}")
+    def make_candidates():
+        return {
+            "LogisticRegression": LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42),
+            "RandomForestClassifier": RandomForestClassifier(
+                n_estimators=200,
+                max_depth=6,
+                class_weight="balanced",
+                min_samples_split=5,
+                random_state=42,
+                n_jobs=-1,
+            ),
+            "CalibratedSVC": CalibratedClassifierCV(
+                SVC(kernel="rbf", C=1.0, class_weight="balanced", random_state=42),
+                cv=3,
+                method="sigmoid",
+            ),
+        }
 
-    candidates = {
-        "LogisticRegression": LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42),
-        "RandomForestClassifier": RandomForestClassifier(
-            n_estimators=200,
-            max_depth=6,
-            class_weight="balanced",
-            min_samples_split=5,
-            random_state=42,
-            n_jobs=-1,
-        ),
-        "CalibratedSVC": CalibratedClassifierCV(
-            SVC(kernel="rbf", C=1.0, class_weight="balanced", random_state=42),
-            cv=3,
-            method="sigmoid",
-        ),
-    }
-
+    # Select threshold per candidate strictly on validation split, then evaluate on test set
     comparison = {}
-    fitted_pipelines = {}
+    val_thresholds = {}
+    val_rules = {}
+    val_met_target = {}
     print("\n" + "=" * 72)
-    print("MODEL COMPARISON ON HELD-OUT SPLIT (Threshold = 0.50)")
+    print("MODEL COMPARISON ON HELD-OUT SPLIT (Validation-Selected Threshold)")
     print("=" * 72)
-    for name, clf in candidates.items():
+    for name, clf in make_candidates().items():
+        val_pipe = Pipeline([
+            ("preprocessor", _build_preprocessor(features)),
+            ("classifier", clf),
+        ])
+        val_pipe.fit(X_tr, y_tr)
+        val_classes = list(val_pipe.classes_)
+        val_d_idx = val_classes.index(dengue_label)
+        val_probs = val_pipe.predict_proba(X_val)[:, val_d_idx]
+        th, rule_desc, met_target = _select_validation_threshold(y_val, val_probs, dengue_label=dengue_label, target_recall=0.90)
+        val_thresholds[name] = th
+        val_rules[name] = rule_desc
+        val_met_target[name] = met_target
+
+    fitted_pipelines = {}
+    for name, clf in make_candidates().items():
         cand_pipe = Pipeline([
             ("preprocessor", _build_preprocessor(features)),
             ("classifier", clf),
         ])
-        cand_pipe.fit(X_train, y_train)
+        cand_pipe.fit(X_train_full, y_train_full)
         classes = list(cand_pipe.classes_)
         class_to_idx = {cls: idx for idx, cls in enumerate(classes)}
         d_idx = class_to_idx[dengue_label]
         probs = cand_pipe.predict_proba(X_test)[:, d_idx]
-        preds = np.where(probs >= optimal_threshold, dengue_label, typhoid_label)
+        th = val_thresholds[name]
+        preds = np.where(probs >= th, dengue_label, typhoid_label)
         m = _compute_classification_metrics(y_test, preds, probs, dengue_label, typhoid_label)
+        m["threshold_used"] = th
+        m["threshold_rule"] = val_rules[name]
+        m["meets_recall_target"] = val_met_target[name]
         comparison[name] = m
         fitted_pipelines[name] = cand_pipe
         print(
-            f"{name:22s} | BalAcc={m['balanced_accuracy']:.4f} | Acc={m['accuracy']:.4f} | "
+            f"{name:22s} | th={th:.2f} | BalAcc={m['balanced_accuracy']:.4f} | Acc={m['accuracy']:.4f} | "
             f"MacroF1={m['macro_f1']:.4f} | ROC-AUC={m['roc_auc']:.4f} | PR-AUC={m['pr_auc']:.4f} | "
             f"Dengue Rec={m['dengue_recall']:.4f} | Prec={m['dengue_precision']:.4f}"
         )
 
-    # Select best classifier by balanced accuracy, then Dengue recall and precision
+    # Select best classifier satisfying validation screening target (recall >= 0.90), ranked by balanced accuracy & PR-AUC
     best_name = max(
         comparison.keys(),
         key=lambda k: (
+            bool(val_met_target[k]),
             comparison[k]["balanced_accuracy"],
             comparison[k]["dengue_recall"],
             comparison[k]["dengue_precision"],
@@ -212,6 +274,7 @@ def train_identification_model(include_labs: bool = False):
     )
     pipeline = fitted_pipelines[best_name]
     metrics = comparison[best_name]
+    optimal_threshold = val_thresholds[best_name]
     classes = list(pipeline.classes_)
     class_to_idx = {cls: idx for idx, cls in enumerate(classes)}
     dengue_idx = class_to_idx[dengue_label]
@@ -219,6 +282,7 @@ def train_identification_model(include_labs: bool = False):
     test_preds = np.where(test_probs >= optimal_threshold, dengue_label, typhoid_label)
 
     print(f"\nSelected Production Model: {best_name} (scikit-learn {sklearn.__version__})")
+    print(f"Validation Threshold Rule: {val_rules[best_name]} -> threshold={optimal_threshold:.4f}")
     print("\n" + "=" * 55)
     print("HELD-OUT TEST SET EVALUATION")
     print("=" * 55)

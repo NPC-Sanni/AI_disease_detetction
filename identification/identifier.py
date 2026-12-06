@@ -109,27 +109,27 @@ class DiseaseIdentifier:
         if hasattr(self.pipeline, "predict_proba"):
             raw_probs = self.pipeline.predict_proba(input_df)[0]
             classes = list(getattr(self.pipeline, "classes_", self.classes))
-            probs = {cls: round(float(prob), 4) for cls, prob in zip(classes, raw_probs)}
+            class_to_idx = {cls: idx for idx, cls in enumerate(classes)}
+            probs = {cls: round(float(raw_probs[idx]), 4) for cls, idx in class_to_idx.items()}
 
-            d_idx = classes.index("Dengue") if "Dengue" in classes else self.dengue_index
-            t_idx = 1 - d_idx if len(classes) == 2 else 0
+            d_idx = class_to_idx.get("Dengue", self.dengue_index)
+            t_idx = class_to_idx.get("Typhoid", 1 - d_idx if len(classes) == 2 else 0)
 
-            # Apply optimized threshold for balanced diagnosis
-            dengue_prob = raw_probs[d_idx]
+            dengue_prob = float(raw_probs[d_idx])
             if dengue_prob >= self.optimal_threshold:
-                pred_label = "Dengue"
-                confidence = round(float(dengue_prob), 4)
+                pred_label = classes[d_idx]
             else:
                 pred_label = classes[t_idx]
-                confidence = round(float(raw_probs[t_idx]), 4)
+            confidence = probs[pred_label]
         else:
             pred_label = self.pipeline.predict(input_df)[0]
             probs = {"Dengue": 0.5, "Typhoid": 0.5}
-            confidence = 0.5
+            confidence = probs.get(pred_label, 0.5)
 
         return {
             "predicted_disease": pred_label,
             "confidence": confidence,
+            "decision_threshold": round(float(self.optimal_threshold), 4),
             "probabilities": probs,
             "patient_features": {
                 "age": float(age),
@@ -143,20 +143,26 @@ class DiseaseIdentifier:
 
     def predict_batch(self, patients_df: pd.DataFrame) -> pd.DataFrame:
         """
-        Batch prediction on a DataFrame.
+        Batch prediction on a DataFrame using the same decision threshold as single inference.
         """
         df = patients_df.copy()
         if hasattr(self.pipeline, "predict_proba"):
             raw_probs = self.pipeline.predict_proba(df)
             classes = list(getattr(self.pipeline, "classes_", self.classes))
-            d_idx = classes.index("Dengue") if "Dengue" in classes else self.dengue_index
-            t_idx = 1 - d_idx if len(classes) == 2 else 0
+            class_to_idx = {cls: idx for idx, cls in enumerate(classes)}
+            d_idx = class_to_idx.get("Dengue", self.dengue_index)
+            t_idx = class_to_idx.get("Typhoid", 1 - d_idx if len(classes) == 2 else 0)
 
             dengue_probs = raw_probs[:, d_idx]
-            preds = [classes[d_idx] if p >= self.optimal_threshold else classes[t_idx] for p in dengue_probs]
+            preds = [classes[d_idx] if float(p) >= self.optimal_threshold else classes[t_idx] for p in dengue_probs]
             df["Predicted_Disease"] = preds
-            for i, cls in enumerate(classes):
-                df[f"Prob_{cls}"] = raw_probs[:, i].round(4)
+            for cls, idx in class_to_idx.items():
+                df[f"Prob_{cls}"] = raw_probs[:, idx].round(4)
+            df["Confidence"] = [
+                round(float(raw_probs[i, class_to_idx[pred]]), 4)
+                for i, pred in enumerate(preds)
+            ]
+            df["Decision_Threshold"] = round(float(self.optimal_threshold), 4)
         else:
             df["Predicted_Disease"] = self.pipeline.predict(df)
 

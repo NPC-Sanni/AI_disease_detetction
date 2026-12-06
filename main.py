@@ -99,6 +99,7 @@ class PatientScreenResponse(BaseModel):
     predicted_disease: str
     confidence_score: float
     confidence_percentage: str
+    decision_threshold: float
     probabilities: Dict[str, float]
     community_context: Dict[str, Any]
     db_logged: bool
@@ -459,6 +460,7 @@ def screen_patient(payload: PatientScreenRequest):
             "predicted_disease": diag["predicted_disease"],
             "confidence_score": round(float(diag["confidence"]), 4),
             "confidence_percentage": f"{diag['confidence'] * 100:.1f}%",
+            "decision_threshold": float(diag.get("decision_threshold", 0.5)),
             "probabilities": diag["probabilities"],
             "community_context": ctx,
             "db_logged": db_logged,

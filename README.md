@@ -162,8 +162,8 @@ python training/train_identification.py
 - Combines clinical records from `Dengue_Cleaned1.csv` and confirmed cases from `typhoid_clean.csv`.
 - Imputes missing numerical values using median strategy.
 - Uses `ColumnTransformer` with `StandardScaler` on numerical features and `OneHotEncoder` on categorical features (`Gender`).
-- Compares Logistic Regression, `RandomForestClassifier`, and `CalibratedClassifierCV(SVC)` on the same stratified 80/20 split and selects `RandomForestClassifier` (`n_estimators=200, max_depth=6, class_weight="balanced"`).
-- Held-out test metrics (scikit-learn `1.9.0`, threshold `0.50`): **83.63% Accuracy**, **86.85% Balanced Accuracy**, **0.6127 Macro F1**, **0.9213 ROC-AUC**, **0.3080 PR-AUC**, **90.36% Dengue Recall**, **19.33% Dengue Precision**.
+- Compares Logistic Regression, `RandomForestClassifier`, and `CalibratedClassifierCV(SVC)` using a Train/Validation/Test split (`64%/16%/20%`); threshold `0.34` is chosen on the validation split (`Dengue recall >= 0.90` maximizing F2), selecting `RandomForestClassifier` (`n_estimators=200, max_depth=6, class_weight="balanced"`).
+- Held-out test metrics (scikit-learn `1.9.0`, validation-selected threshold `0.34`): **76.29% Accuracy**, **84.74% Balanced Accuracy**, **0.5552 Macro F1**, **0.9213 ROC-AUC**, **0.3080 PR-AUC**, **93.98% Dengue Recall**, **14.50% Dengue Precision**.
 
 ---
 
