@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-06T15:16:24.045404+00:00",
+  "generated_at_utc": "2026-12-06T15:58:17.487396+00:00",
   "dengue": {
     "selected_model": "HW_Additive_Damped",
     "transform": "none",
@@ -394,5 +394,249 @@
         ]
       }
     }
+  },
+  "exogenous_signals": {
+    "source": "google_trends_pk",
+    "fetch_status": "live",
+    "dengue": {
+      "split_points": [
+        24,
+        28,
+        31
+      ],
+      "horizon": 6,
+      "models": {
+        "HW_Additive_Damped_Baseline": {
+          "folds_evaluated": 3,
+          "mean_mae": 1366.67,
+          "mean_rmse": 1695.99,
+          "mean_smape": 149.51,
+          "folds": [
+            {
+              "train_end": "2025-05-01",
+              "test_start": "2025-06-01",
+              "test_end": "2025-11-01",
+              "mae": 2259.74,
+              "rmse": 2773.79,
+              "smape": 160.37
+            },
+            {
+              "train_end": "2025-09-01",
+              "test_start": "2025-10-01",
+              "test_end": "2026-03-01",
+              "mae": 1088.67,
+              "rmse": 1382.78,
+              "smape": 130.76
+            },
+            {
+              "train_end": "2025-12-01",
+              "test_start": "2026-01-01",
+              "test_end": "2026-06-01",
+              "mae": 751.61,
+              "rmse": 931.41,
+              "smape": 157.41
+            }
+          ]
+        },
+        "SARIMAX_GoogleTrends_Concurrent": {
+          "folds_evaluated": 3,
+          "mean_mae": 1580.5,
+          "mean_rmse": 1996.52,
+          "mean_smape": 112.23,
+          "folds": [
+            {
+              "train_end": "2025-05-01",
+              "test_start": "2025-06-01",
+              "test_end": "2025-11-01",
+              "mae": 2981.65,
+              "rmse": 3592.96,
+              "smape": 71.82
+            },
+            {
+              "train_end": "2025-09-01",
+              "test_start": "2025-10-01",
+              "test_end": "2026-03-01",
+              "mae": 891.13,
+              "rmse": 1422.52,
+              "smape": 108.84
+            },
+            {
+              "train_end": "2025-12-01",
+              "test_start": "2026-01-01",
+              "test_end": "2026-06-01",
+              "mae": 868.73,
+              "rmse": 974.07,
+              "smape": 156.03
+            }
+          ]
+        },
+        "SARIMAX_GoogleTrends_Lag1M": {
+          "folds_evaluated": 3,
+          "mean_mae": 1348.1,
+          "mean_rmse": 1815.67,
+          "mean_smape": 113.12,
+          "folds": [
+            {
+              "train_end": "2025-05-01",
+              "test_start": "2025-06-01",
+              "test_end": "2025-11-01",
+              "mae": 1500.61,
+              "rmse": 2123.07,
+              "smape": 70.24
+            },
+            {
+              "train_end": "2025-09-01",
+              "test_start": "2025-10-01",
+              "test_end": "2026-03-01",
+              "mae": 1453.18,
+              "rmse": 2069.37,
+              "smape": 69.13
+            },
+            {
+              "train_end": "2025-12-01",
+              "test_start": "2026-01-01",
+              "test_end": "2026-06-01",
+              "mae": 1090.5,
+              "rmse": 1254.58,
+              "smape": 200.0
+            }
+          ]
+        }
+      },
+      "ex_ante_lag1_improves_production": false
+    },
+    "typhoid": {
+      "split_points": [
+        34,
+        40,
+        46,
+        52
+      ],
+      "horizon": 6,
+      "models": {
+        "SARIMA_Univariate_Baseline": {
+          "folds_evaluated": 4,
+          "mean_mae": 12.59,
+          "mean_rmse": 15.06,
+          "mean_smape": 30.42,
+          "folds": [
+            {
+              "train_end": "2023-07-01",
+              "test_start": "2023-08-01",
+              "test_end": "2024-01-01",
+              "mae": 15.93,
+              "rmse": 20.42,
+              "smape": 31.83
+            },
+            {
+              "train_end": "2024-01-01",
+              "test_start": "2024-02-01",
+              "test_end": "2024-07-01",
+              "mae": 19.95,
+              "rmse": 22.72,
+              "smape": 48.24
+            },
+            {
+              "train_end": "2024-07-01",
+              "test_start": "2024-08-01",
+              "test_end": "2025-01-01",
+              "mae": 8.03,
+              "rmse": 9.75,
+              "smape": 23.13
+            },
+            {
+              "train_end": "2025-01-01",
+              "test_start": "2025-02-01",
+              "test_end": "2025-07-01",
+              "mae": 6.45,
+              "rmse": 7.34,
+              "smape": 18.47
+            }
+          ]
+        },
+        "SARIMAX_GoogleTrends_Concurrent": {
+          "folds_evaluated": 4,
+          "mean_mae": 7.96,
+          "mean_rmse": 10.66,
+          "mean_smape": 17.34,
+          "folds": [
+            {
+              "train_end": "2023-07-01",
+              "test_start": "2023-08-01",
+              "test_end": "2024-01-01",
+              "mae": 14.8,
+              "rmse": 21.42,
+              "smape": 27.47
+            },
+            {
+              "train_end": "2024-01-01",
+              "test_start": "2024-02-01",
+              "test_end": "2024-07-01",
+              "mae": 7.34,
+              "rmse": 8.05,
+              "smape": 15.95
+            },
+            {
+              "train_end": "2024-07-01",
+              "test_start": "2024-08-01",
+              "test_end": "2025-01-01",
+              "mae": 6.16,
+              "rmse": 8.53,
+              "smape": 15.19
+            },
+            {
+              "train_end": "2025-01-01",
+              "test_start": "2025-02-01",
+              "test_end": "2025-07-01",
+              "mae": 3.54,
+              "rmse": 4.66,
+              "smape": 10.73
+            }
+          ]
+        },
+        "SARIMAX_GoogleTrends_Lag1M": {
+          "folds_evaluated": 4,
+          "mean_mae": 11.34,
+          "mean_rmse": 13.82,
+          "mean_smape": 27.54,
+          "folds": [
+            {
+              "train_end": "2023-07-01",
+              "test_start": "2023-08-01",
+              "test_end": "2024-01-01",
+              "mae": 10.59,
+              "rmse": 14.45,
+              "smape": 19.86
+            },
+            {
+              "train_end": "2024-01-01",
+              "test_start": "2024-02-01",
+              "test_end": "2024-07-01",
+              "mae": 19.46,
+              "rmse": 23.79,
+              "smape": 47.55
+            },
+            {
+              "train_end": "2024-07-01",
+              "test_start": "2024-08-01",
+              "test_end": "2025-01-01",
+              "mae": 6.77,
+              "rmse": 7.28,
+              "smape": 19.47
+            },
+            {
+              "train_end": "2025-01-01",
+              "test_start": "2025-02-01",
+              "test_end": "2025-07-01",
+              "mae": 8.53,
+              "rmse": 9.75,
+              "smape": 23.29
+            }
+          ]
+        }
+      },
+      "ex_ante_lag1_improves_production": true
+    },
+    "production_decision": "Ex-ante lag-1 Google Trends improved rolling-origin MAE and RMSE for Typhoid; did not beat univariate baseline for Dengue. Kept univariate production forecasters unchanged until real-time monthly Google Trends automation is scheduled."
   }
 }

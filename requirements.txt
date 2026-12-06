@@ -11,6 +11,7 @@ joblib==1.5.3
 supabase==2.31.0
 python-dotenv==1.2.4
 httpx==0.28.1
+pytrends==4.9.2
 
 # REST API & Web Server
 fastapi==0.143.0

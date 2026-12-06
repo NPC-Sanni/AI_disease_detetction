@@ -29,6 +29,7 @@ import db_client
 import auth_service
 import ingestion_service
 import regional_service
+import signals_service
 from alerts.notifier import default_notifier
 
 
@@ -806,6 +807,17 @@ def reset_surveillance_models():
         "success": True,
         "message": "Forecasters restored to baseline datasets and pre-trained models."
     }
+
+
+@app.get("/api/v1/signals/multisource", tags=["Surveillance & Forecasting"])
+def get_multisource_signals(
+    refresh_trends: bool = Query(False, description="Force refresh of live Google Trends (geo=PK) via pytrends")
+):
+    """Returns aligned Google Trends Pakistan (real external signal) and synthetic pharmacy/school absenteeism signals."""
+    try:
+        return signals_service.get_multisource_signals(refresh_trends=refresh_trends)
+    except Exception as ex:
+        raise HTTPException(status_code=500, detail=f"Failed to load multi-source signals: {str(ex)}")
 
 
 @app.post("/api/v1/alerts/test", tags=["Cloud Database Integration"])

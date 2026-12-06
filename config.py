@@ -12,6 +12,10 @@ DENGUE_TS_DATA = DATA_DIR / "Dengue_Prophet_Cleaned.csv"
 TYPHOID_SURVEILLANCE_DATA = DATA_DIR / "Typhoid_Surveillance_Clean.csv"
 DENGUE_CLINICAL_DATA = DATA_DIR / "Dengue_Cleaned1.csv"
 TYPHOID_CLINICAL_DATA = DATA_DIR / "typhoid_clean.csv"
+EXTERNAL_DATA_DIR = DATA_DIR / "external"
+SYNTHETIC_DATA_DIR = DATA_DIR / "synthetic"
+GOOGLE_TRENDS_CACHE = EXTERNAL_DATA_DIR / "google_trends_pk.csv"
+SYNTHETIC_SIGNALS_DATA = SYNTHETIC_DATA_DIR / "synthetic_signals.csv"
 
 # Saved models directory
 SAVED_MODELS_DIR = BASE_DIR / "saved_models"

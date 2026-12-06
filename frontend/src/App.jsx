@@ -35,6 +35,64 @@ function ForecastChart({ summary, tall = false }) {
   const options = { maintainAspectRatio: false, responsive: true, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#173a34', callbacks: { afterBody(items) { const list = items[0]?.dataset.label === 'Dengue' ? summary?.dengue : summary?.typhoid; const row = list?.[items[0]?.dataIndex]; return row ? `Risk: ${row.Risk_Level} · Z ${Number(row.Z_Score).toFixed(2)}` : ''; } } } }, scales: { x: { grid: { display: false }, ticks: { color: '#899590', font: { size: 10 } } }, y: { beginAtZero: true, grid: { color: '#eef1ed' }, border: { display: false }, ticks: { color: '#899590', font: { size: 10 }, callback: v => Number(v).toLocaleString() } } } };
   return <div className={`chart ${tall ? 'tall' : ''}`}><Line data={data} options={options} /></div>;
 }
+function MultiSourceCharts({ signals }) {
+  const rows = signals?.series || [];
+  if (!rows.length) return <div className="empty">Multi-source signal cache not loaded yet.</div>;
+  const recent = rows.slice(-36);
+  const labels = recent.map(r => month(r.date));
+  const trendsData = {
+    labels,
+    datasets: [
+      { label: 'Dengue Search (PK)', data: recent.map(r => r.dengue_search_index), borderColor: '#1d7862', backgroundColor: 'rgba(29,120,98,.08)', pointRadius: 2, borderWidth: 2, tension: .3, fill: true },
+      { label: 'Typhoid Search (PK)', data: recent.map(r => r.typhoid_search_index), borderColor: '#dfa45b', pointRadius: 2, borderWidth: 2, tension: .3 }
+    ]
+  };
+  const syntheticData = {
+    labels,
+    datasets: [
+      { label: 'Pharmacy Antipyretic Index', data: recent.map(r => r.pharmacy_antipyretic_sales_index), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.06)', pointRadius: 2, borderWidth: 2, tension: .3, fill: true },
+      { label: 'School Absenteeism (%)', data: recent.map(r => r.school_absenteeism_rate_pct), borderColor: '#b45309', pointRadius: 2, borderWidth: 2, tension: .3 }
+    ]
+  };
+  const baseOpts = {
+    maintainAspectRatio: false,
+    responsive: true,
+    interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { display: false }, tooltip: { backgroundColor: '#173a34' } },
+    scales: { x: { grid: { display: false }, ticks: { color: '#899590', font: { size: 9 }, maxTicksLimit: 12 } }, y: { beginAtZero: true, grid: { color: '#eef1ed' }, border: { display: false }, ticks: { color: '#899590', font: { size: 10 } } } }
+  };
+  const corr = signals?.correlations || {};
+  const exogTyphoid = signals?.exogenous_backtest?.typhoid?.models || {};
+  return <>
+    <div className="grid lower" style={{ marginTop: 14 }}>
+      <article className="card panel">
+        <div className="panel-head">
+          <div>
+            <h2>Google Trends (Pakistan · Real)</h2>
+            <p>Relative search interest (`geo="PK"` · {signals?.google_trends?.fetch_status || 'cached'})</p>
+          </div>
+          <Badge>{signals?.google_trends?.source || 'google_trends_pk'}</Badge>
+        </div>
+        <div className="chart"><Line data={trendsData} options={baseOpts} /></div>
+        <div className="footnote">
+          Pearson r vs Typhoid: {corr.typhoid_vs_google_trends ?? '—'} · vs Dengue: {corr.dengue_vs_google_trends ?? '—'}.
+          {exogTyphoid.SARIMAX_GoogleTrends_Lag1M ? ` Ex-ante lag-1 SARIMAX Typhoid MAE: ${exogTyphoid.SARIMAX_GoogleTrends_Lag1M.mean_mae} vs univariate ${exogTyphoid.SARIMA_Univariate_Baseline?.mean_mae}.` : ''}
+        </div>
+      </article>
+      <article className="card panel">
+        <div className="panel-head">
+          <div>
+            <h2>Pharmacy &amp; School Indicators (Simulated)</h2>
+            <p>Deterministic auxiliary series (seed=42) for demo purposes</p>
+          </div>
+          <Badge kind="alert">source=&quot;{signals?.synthetic_signals?.source || 'synthetic'}&quot;</Badge>
+        </div>
+        <div className="chart"><Line data={syntheticData} options={baseOpts} /></div>
+        <div className="footnote">{signals?.synthetic_signals?.disclaimer || 'Synthetic demonstration data only; not live pharmacy or school records.'}</div>
+      </article>
+    </div>
+  </>;
+}
 function PatientRows({ rows, compact = false }) {
   if (!rows?.length) return <tr><td colSpan={compact ? 6 : 8} className="empty">No patient records returned.</td></tr>;
   return rows.map((p, i) => <tr key={p.id || p.patient_code || i}>{compact ? <><td><span className="patient"><span className="patient-icon">♙</span>{esc(p.patient_code || p.id)}</span></td><td>{esc(p.age)} / {esc(p.gender)}</td><td>{esc(p.fever_duration_days)} days</td><td><Badge kind={p.predicted_disease === 'Typhoid' ? 'typhoid' : ''}>{p.predicted_disease}</Badge></td><td>{p.confidence_score == null ? '—' : `${Math.round(Number(p.confidence_score) * 100)}%`}</td><td>{date(p.created_at)}</td></> : <><td>{esc(p.patient_code || p.id)}</td><td>{esc(p.age)}</td><td>{esc(p.gender)}</td><td>{esc(p.fever_duration_days)} days</td><td>{p.skin_manifestation ? 'Present' : 'None'}</td><td><Badge kind={p.predicted_disease === 'Typhoid' ? 'typhoid' : ''}>{p.predicted_disease}</Badge></td><td>{p.confidence_score == null ? '—' : `${Math.round(Number(p.confidence_score) * 100)}%`}</td><td>{date(p.created_at)}</td></>}</tr>);
@@ -51,6 +109,7 @@ export default function App() {
   });
   const [page, setPage] = useState('dashboard');
   const [summary, setSummary] = useState(null);
+  const [signals, setSignals] = useState(null);
   const [regionsData, setRegionsData] = useState([]);
   const [patients, setPatients] = useState([]);
   const [alerts, setAlerts] = useState([]);
@@ -106,7 +165,8 @@ export default function App() {
       request('/api/v1/surveillance/summary?months=6'),
       request('/api/v1/patients/recent?limit=50'),
       request('/api/v1/alerts?limit=50'),
-      request('/api/v1/surveillance/regions')
+      request('/api/v1/surveillance/regions'),
+      request('/api/v1/signals/multisource')
     ]);
     const errors = [];
     if (results[0].status === 'fulfilled') setHealth(results[0].value); else errors.push('API health check failed');
@@ -114,6 +174,7 @@ export default function App() {
     if (results[2].status === 'fulfilled') setPatients(results[2].value.patients || []); else errors.push('Patient records unavailable');
     if (results[3].status === 'fulfilled') setAlerts(results[3].value.alerts || []); else errors.push('Database alerts unavailable');
     if (results[4].status === 'fulfilled') setRegionsData((results[4].value.regions || []).filter(r => r.has_data));
+    if (results[5].status === 'fulfilled') setSignals(results[5].value);
     if (errors.length) setError(`${errors.join(' · ')}. Check that the API is running at ${API}.`);
   }, []);
 
@@ -352,7 +413,7 @@ export default function App() {
         )}
         <div className="grid screen-grid"><form className="card panel" onSubmit={submitScreening}><div className="panel-head"><div><h2>Patient details</h2><p>All fields are required</p></div></div><div className="form-grid"><label>Patient code<input name="patient_code" placeholder="e.g. PAT-001" defaultValue={screeningLocation ? `PAT-${screeningLocation.name.slice(0, 3).toUpperCase()}-` : ''} required maxLength="40" /><small>Use a local identifier; avoid full names.</small></label><label>Age<input name="age" type="number" min="0" max="120" placeholder="Years" required /></label><label>Gender<select name="gender" required defaultValue=""><option value="" disabled>Select gender</option><option>Male</option><option>Female</option><option>Other</option></select></label><label>Fever duration<input name="fever_duration_days" type="number" min="1" max="120" placeholder="Days" required /></label><label>Skin manifestation<select name="skin_manifestation" required defaultValue=""><option value="" disabled>Select an option</option><option value="true">Present</option><option value="false">Not present</option></select></label></div><label className="save-row"><span>Save screening to patient records<small>Store this consultation in the connected database.</small></span><input type="checkbox" name="save_to_db" defaultChecked /></label><button className="btn primary" disabled={busy}>{busy ? 'Screening…' : 'Run screening →'}</button></form><article className="card panel result-card"><div className="panel-head"><div><h2>Screening result</h2><p>Clinical model output</p></div></div>{!result ? <div className="empty">Complete the intake form to see the prediction, confidence, and current community risk context.</div> : result.error ? <div className="empty">Screening failed: {result.error}</div> : <><Badge kind={result.predicted_disease === 'Typhoid' ? 'typhoid' : ''}>Model prediction</Badge><h2 style={{ fontSize: 23, margin: '14px 0 5px' }}>{result.predicted_disease}</h2><div className="model-type">{result.confidence_percentage} model probability (threshold {Math.round((result.decision_threshold || 0.34) * 100)}%)</div><div className="model-row"><span>Dengue likelihood</span><b>{Math.round((result.probabilities?.Dengue || 0) * 100)}%</b></div><div className="model-row"><span>Typhoid likelihood</span><b>{Math.round((result.probabilities?.Typhoid || 0) * 100)}%</b></div><div className="alert-summary"><div className="alert-copy"><b>Community context · {result.community_context?.disease}</b><br />Current status: {result.community_context?.current_outbreak_risk} · Z-score {Number(result.community_context?.current_z_score || 0).toFixed(2)}<br />{result.db_logged ? 'Saved to patient records.' : 'Database save not confirmed.'}</div></div></>}<div className="footnote">{result?.disclaimer || 'Triage-support prototype only, not a diagnostic device. Trained on non-Pakistani multi-source datasets (416 Dengue positives); confirm via clinical evaluation and lab testing.'}</div></article></div></section>}
 
-      {page === 'surveillance' && <section className="page active"><div className="heading"><div><div className="eyebrow">Forecasting & anomaly detection</div><h1>Surveillance</h1><p>Monthly projections compared with historical baselines.</p></div><div className="toolbar"><select value={horizon} onChange={e => setHorizon(Number(e.target.value))}><option value="3">Next 3 months</option><option value="6">Next 6 months</option><option value="12">Next 12 months</option></select><button className="btn" onClick={loadForecast} disabled={busy}>↻ Update</button><button className="btn primary" onClick={() => go('ingestion')}>⇅ CSV / WHO Sync</button></div></div><article className="card panel"><div className="panel-head"><div><h2>Disease forecast</h2><p>Hover over points for projected counts and risk levels.</p></div></div>{summary && <ForecastChart summary={summary} tall />}</article><div className="grid lower"><article className="card panel"><div className="panel-head"><div><h2>Forecast schedule</h2><p>Monthly projection and risk score</p></div></div><div className="table-wrap"><table><thead><tr><th>Month</th><th>Disease</th><th>Cases</th><th>Baseline</th><th>Z-score</th><th>Risk</th></tr></thead><tbody>{forecastRows.map((r, i) => <tr key={i}><td>{month(r.Date)}</td><td><Badge kind={r.Disease === 'Typhoid' ? 'typhoid' : ''}>{r.Disease}</Badge></td><td>{fmt(r.Predicted_Cases)}</td><td>{fmt(r.Baseline_Mean)}</td><td>{Number(r.Z_Score).toFixed(2)}</td><td><Badge kind={risk(r.Risk_Level)}>{r.Risk_Level}</Badge></td></tr>)}</tbody></table></div></article><article className="card panel"><div className="panel-head"><div><h2>Historical baselines</h2><p>Computed from active surveillance records</p></div></div>{['Dengue', 'Typhoid'].map(k => { const b = summary?.baselines?.[k] || {}; return <div className="model-row" key={k}><div><div className="model-name">{k}</div><div className="model-type">{fmt(b.total_months)} months · {b.data_source || 'baseline_csv'}</div></div><div className="model-name">{fmt(Math.round(b.mean || 0))} / month</div></div> })}<div className="footnote">Alert: Z-score ≥ 2. Critical: Z-score ≥ 3.</div></article></div></section>}
+      {page === 'surveillance' && <section className="page active"><div className="heading"><div><div className="eyebrow">Forecasting & anomaly detection</div><h1>Surveillance</h1><p>Monthly projections compared with historical baselines.</p></div><div className="toolbar"><select value={horizon} onChange={e => setHorizon(Number(e.target.value))}><option value="3">Next 3 months</option><option value="6">Next 6 months</option><option value="12">Next 12 months</option></select><button className="btn" onClick={loadForecast} disabled={busy}>↻ Update</button><button className="btn primary" onClick={() => go('ingestion')}>⇅ CSV / WHO Sync</button></div></div><article className="card panel"><div className="panel-head"><div><h2>Disease forecast</h2><p>Hover over points for projected counts and risk levels.</p></div></div>{summary && <ForecastChart summary={summary} tall />}</article><div className="grid lower"><article className="card panel"><div className="panel-head"><div><h2>Forecast schedule</h2><p>Monthly projection and risk score</p></div></div><div className="table-wrap"><table><thead><tr><th>Month</th><th>Disease</th><th>Cases</th><th>Baseline</th><th>Z-score</th><th>Risk</th></tr></thead><tbody>{forecastRows.map((r, i) => <tr key={i}><td>{month(r.Date)}</td><td><Badge kind={r.Disease === 'Typhoid' ? 'typhoid' : ''}>{r.Disease}</Badge></td><td>{fmt(r.Predicted_Cases)}</td><td>{fmt(r.Baseline_Mean)}</td><td>{Number(r.Z_Score).toFixed(2)}</td><td><Badge kind={risk(r.Risk_Level)}>{r.Risk_Level}</Badge></td></tr>)}</tbody></table></div></article><article className="card panel"><div className="panel-head"><div><h2>Historical baselines</h2><p>Computed from active surveillance records</p></div></div>{['Dengue', 'Typhoid'].map(k => { const b = summary?.baselines?.[k] || {}; return <div className="model-row" key={k}><div><div className="model-name">{k}</div><div className="model-type">{fmt(b.total_months)} months · {b.data_source || 'baseline_csv'}</div></div><div className="model-name">{fmt(Math.round(b.mean || 0))} / month</div></div> })}<div className="footnote">Alert: Z-score ≥ 2. Critical: Z-score ≥ 3.</div></article></div><MultiSourceCharts signals={signals} /></section>}
 
       {page === 'ingestion' && <DataIngestion apiBase={API} onModelsUpdated={loadDashboard} say={say} />}
 
