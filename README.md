@@ -30,6 +30,9 @@ An integrated public health surveillance and clinical triage-support system for 
 ```text
 models/
 ├── .github/workflows/ci.yml              # Automated pytest + frontend build CI
+├── alerts/
+│   ├── __init__.py
+│   └── notifier.py                       # SMTP + STARTTLS & dry-run JSONL alert notifier
 ├── anomaly/
 │   ├── __init__.py
 │   └── risk_detector.py                  # Z-score, Modified-Z, Residual & IsolationForest detector
@@ -95,9 +98,17 @@ models/
 ├── regional_service.py                   # Real city-level surveillance computation
 ├── requirements.txt                      # Pinned production dependencies (Python 3.11.9)
 ├── requirements-dev.txt                  # Dev/test dependencies (pytest, httpx)
+├── scripts/
+│   ├── generate_synthetic_signals.py     # Seed=42 synthetic pharmacy/school indicators
+│   └── tasks.ps1                         # Windows task runner (train, test, run-api, run-frontend)
+├── signals_service.py                    # Google Trends PK + synthetic signals alignment
 ├── seed_database.py
 ├── test_pipeline.py
-└── test_supabase_connection.py
+├── test_supabase_connection.py
+├── backend/Dockerfile
+├── frontend/Dockerfile
+├── docker-compose.yml
+└── .dockerignore
 ```
 
 ---
@@ -129,6 +140,15 @@ npm install
 npm run dev
 ```
 
+### 4. Containerized Launch (Docker Compose)
+```bash
+cp .env.example .env
+# Edit .env with SUPABASE_SERVICE_KEY and optional SMTP / ENABLE_DEMO_USERS values
+docker compose up --build
+```
+- FastAPI backend runs at `http://localhost:8000` (`/docs` for Swagger UI).
+- React + Nginx frontend runs at `http://localhost:3000`.
+
 **Core API Endpoints:**
 - `GET  /api/v1/health` — Model readiness and Supabase connectivity.
 - `GET  /api/v1/model/info` — Held-out metrics, model comparison, CV/ablation results, and forecast backtests.
@@ -136,6 +156,8 @@ npm run dev
 - `GET  /api/v1/forecast/dengue` & `GET /api/v1/forecast/typhoid` — Monthly projections with `last_observed_date`, `data_is_stale`, and `data_freshness_warning`.
 - `GET  /api/v1/surveillance/summary` — Combined dual-disease forecast summary.
 - `GET  /api/v1/surveillance/regions` — City-level metrics computed from real data (`?demo=true` for simulated demo view).
+- `GET  /api/v1/signals/multisource` — Aligned Google Trends Pakistan (`google_trends_pk`), synthetic pharmacy/school indicators (`source="synthetic"`), and exogenous backtest metrics.
+- `POST /api/v1/alerts/test` — Trigger dry-run or SMTP outbreak alert dispatch.
 - `POST /api/v1/ingest/csv` & `GET /api/v1/ingest/sample-templates` — Batch CSV evaluation and templates.
 - `POST /api/v1/sync/opendengue` & `POST /api/v1/surveillance/reset` — External OpenDengue/WHO Dengue sync and baseline reset.
 - `POST /api/v1/auth/login`, `/register`, `GET /auth/me`, `POST /auth/logout`, `PUT /auth/profile` — Authentication using `Authorization: Bearer <token>`.

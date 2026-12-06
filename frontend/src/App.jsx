@@ -9,7 +9,7 @@ import DataIngestion from './DataIngestion.jsx';
 
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
-const API = (localStorage.getItem('pulsewatch-api') || 'http://127.0.0.1:8000').replace(/\/$/, '');
+const API = (localStorage.getItem('pulsewatch-api') || import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 const fmt = n => Number(n || 0).toLocaleString();
 const esc = s => String(s ?? '—');
 const risk = s => String(s || '').toLowerCase() === 'critical' ? 'critical' : String(s || '').toLowerCase() === 'alert' ? 'alert' : 'normal';

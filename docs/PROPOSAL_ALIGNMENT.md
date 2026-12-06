@@ -15,11 +15,11 @@ This document aligns the original FYP project proposal with the current implemen
 | Risk Level Categorization (`Normal` / `Alert` / `Critical`) | **Done** | Explicit combined risk rule in `anomaly/risk_detector.py`: `Critical` if `modified_z >= 3.5` or (`IsolationForest` flags AND `z >= 2.0`), `Alert` if `z >= 2.0` or `IsolationForest` flags or `modified_z >= 2.0` or `residual_z >= 2.0`. |
 | Interactive Dashboard with Maps & Charts | **Done** | Vite + React frontend (`frontend/src/`) with Chart.js forecasts, Leaflet/SVG Pakistan surveillance map (`DiseaseMap.jsx`), and CSV/external sync (`DataIngestion.jsx`). |
 | Cloud Database Persistence | **Done** | Supabase PostgreSQL integration (`db_client.py`) storing `patient_intakes`, `surveillance_forecasts`, `outbreak_alerts`, and `healthcare_centers`. |
-| Email Alert Notifications | **Planned (Task 11)** | SMTP + STARTTLS notifier with Supabase/local logging (`alerts/notifier.py`). |
+| Email Alert Notifications | **Done** | SMTP + STARTTLS notifier (`alerts/notifier.py`) with `(disease, month, risk_level)` deduplication, dry-run `alerts_log.jsonl`, Supabase persistence, and `POST /api/v1/alerts/test`. |
 | SMS Alert Notifications | **Planned** | Deferred beyond the current 40% milestone; email/log alerting prioritized first. |
-| Google Trends Search Signal | **Planned (Task 12)** | `pytrends` (`geo="PK"`) monthly signal ingestion with local CSV cache and exogenous backtest evaluation. |
-| Synthetic Pharmacy Sales & School Absenteeism Signals | **Planned (Task 12)** | Fixed-seed synthetic generator tagged `source="synthetic"` in `Datasets/synthetic/` and UI charts. |
-| Docker Containerization | **Planned (Task 13)** | Backend/frontend Dockerfiles and `docker-compose.yml`. |
+| Google Trends Search Signal | **Done** | `pytrends` (`geo="PK"`) monthly signal ingestion (`signals_service.py`) cached to `Datasets/external/google_trends_pk.csv`; rolling-origin backtest evaluated (`training/evaluate_exogenous_signals.py`): ex-ante lag-1 SARIMAX improved Typhoid (`MAE 11.34` vs `12.59`, `RMSE 13.82` vs `15.06`) while Dengue RMSE did not beat `HW_Additive_Damped` (`1815.67` vs `1695.99`), so univariate production models were kept unchanged. |
+| Synthetic Pharmacy Sales & School Absenteeism Signals | **Done** | Fixed-seed (`seed=42`) generator (`scripts/generate_synthetic_signals.py`) outputting `Datasets/synthetic/synthetic_signals.csv` strictly tagged `source="synthetic"` and rendered in UI charts. |
+| Docker Containerization | **Done** | Backend (`backend/Dockerfile`), multi-stage React/Nginx frontend (`frontend/Dockerfile`, `frontend/nginx.conf`), `docker-compose.yml`, and `.dockerignore`. |
 | Clinical Disease Identification (Dengue vs. Typhoid) | **Added** | Added at supervisor's request to support triage differentiation (`identification/identifier.py`, `training/train_identification.py`, `RandomForestClassifier`). |
 
 ---

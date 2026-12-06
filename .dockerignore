@@ -1,0 +1,15 @@
+.git
+.gitignore
+.github
+.pytest_cache
+__pycache__
+*.pyc
+.env
+auth_users.json
+alerts_log.jsonl
+frontend/node_modules
+frontend/dist
+typhoid/*.ipynb
+*.docx
+*.doc
+*.pdf
