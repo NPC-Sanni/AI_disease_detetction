@@ -164,6 +164,17 @@ python training/train_identification.py
 - Uses `ColumnTransformer` with `StandardScaler` on numerical features and `OneHotEncoder` on categorical features (`Gender`).
 - Compares Logistic Regression, `RandomForestClassifier`, and `CalibratedClassifierCV(SVC)` using a Train/Validation/Test split (`64%/16%/20%`); threshold `0.34` is chosen on the validation split (`Dengue recall >= 0.90` maximizing F2), selecting `RandomForestClassifier` (`n_estimators=200, max_depth=6, class_weight="balanced"`).
 - Held-out test metrics (scikit-learn `1.9.0`, validation-selected threshold `0.34`): **76.29% Accuracy**, **84.74% Balanced Accuracy**, **0.5552 Macro F1**, **0.9213 ROC-AUC**, **0.3080 PR-AUC**, **93.98% Dengue Recall**, **14.50% Dengue Precision**.
+- Stratified 5-Fold CV (`mean ± std`): **82.52% ± 1.77% Balanced Accuracy**, **0.9059 ± 0.0102 ROC-AUC**, **92.06% ± 2.61% Dengue Recall**, **13.42% ± 1.93% Dengue Precision**.
+- Baselines on the same split: Majority class (`BalAcc=0.5000`); `Fever_Duration > 7 -> Typhoid` rule (`BalAcc=0.8070`, `Dengue Rec=0.9639`, `Prec=0.1085`).
+- Feature ablations: `include_labs=True` (`+ Platelet_Count, WBC`) reaches `BalAcc=0.9550` holdout (`0.9218 ± 0.0207` 5-fold CV); removing `Age` & `Gender` (`symptoms_only`) drops holdout `BalAcc` to `0.7806` (`0.8028 ± 0.0126` 5-fold CV).
+
+---
+
+## Limitations & Clinical Disclaimer
+- **Triage-Support Prototype Only:** This system is a research/triage-support prototype and **not a certified medical diagnostic device**. Every screening output must be confirmed by a qualified clinician and laboratory testing (NS1/IgM/PCR for Dengue; blood culture for Typhoid).
+- **Non-Pakistani Training Cohorts:** `Dengue_Cleaned1.csv` contains 416 hospital records (2010–2019, largely travel-associated cases from Guangdong/Southeast Asia, ~70% male), while `typhoid_clean.csv` (9,386 confirmed after filtering, ~50/50 sex) originates from a separate source. They are not local Pakistani hospital cohorts.
+- **Cross-Dataset Confound & Sample Size:** Because the two classes originate from separate datasets and Dengue positives number only 416 (vs. 9,386 Typhoid), demographic features such as `Age` carry cohort-level differences (removing `Age` and `Gender` drops hold-out balanced accuracy from `84.74%` to `78.06%`, permutation importance of `Age` = `+0.1891`).
+- **Low Positive Predictive Value under Class Imbalance:** With a 22.6:1 class imbalance (`416` Dengue vs `9,386` Typhoid), prioritizing `>= 90%` Dengue screening recall yields `14.50%` Dengue precision (`460` false positives on `1,878` Typhoid test cases).
 
 ---
 

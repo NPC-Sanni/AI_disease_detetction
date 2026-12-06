@@ -360,6 +360,10 @@ export default function DataIngestion({ apiBase, onModelsUpdated, say }) {
             </table>
           </div>
 
+          <div className="footnote" style={{ marginTop: 12 }}>
+            Triage-support prototype only, not a diagnostic device. Training data are non-Pakistani multi-source cohorts (416 Dengue positives); confirm via clinical and laboratory diagnostics.
+          </div>
+
           {Object.entries(csvResult.surveillance_forecasts || {}).map(([diseaseName, evalData]) => (
             <div key={diseaseName} style={{ marginTop: 18 }}>
               <h3 style={{ fontSize: 13, marginBottom: 8 }}>

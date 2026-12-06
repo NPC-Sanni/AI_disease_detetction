@@ -24,6 +24,7 @@ class DiseaseIdentifier:
             self.feature_names = self.raw_artifact.get("features", ["Age", "Gender", "Fever_Duration", "Skin_Manifestation"])
             self.metrics = self.raw_artifact.get("metrics", {})
             self.model_comparison = self.raw_artifact.get("model_comparison", {})
+            self.ablations_and_cv = self.raw_artifact.get("ablations_and_cv", {})
         else:
             self.pipeline = self.raw_artifact
             self.model_type = type(self.pipeline).__name__
@@ -34,6 +35,7 @@ class DiseaseIdentifier:
             self.feature_names = ["Age", "Gender", "Fever_Duration", "Skin_Manifestation"]
             self.metrics = {}
             self.model_comparison = {}
+            self.ablations_and_cv = {}
 
     def _load_or_train(self):
         candidates = [

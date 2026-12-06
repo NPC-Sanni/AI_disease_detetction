@@ -104,6 +104,10 @@ class PatientScreenResponse(BaseModel):
     community_context: Dict[str, Any]
     db_logged: bool
     details: str
+    disclaimer: str = Field(
+        ...,
+        description="Clinical triage-support prototype disclaimer; not a diagnostic device."
+    )
 
 
 class MonthlyForecastItem(BaseModel):
@@ -396,6 +400,7 @@ def get_model_info():
             "optimal_threshold": getattr(identifier, "optimal_threshold", 0.5),
             "held_out_metrics": getattr(identifier, "metrics", {}),
             "model_comparison": getattr(identifier, "model_comparison", {}),
+            "ablations_and_cv": getattr(identifier, "ablations_and_cv", {}),
         },
         "forecasting": {
             "dengue_model": "Holt-Winters Exponential Smoothing",
@@ -413,7 +418,8 @@ def screen_patient(payload: PatientScreenRequest):
     ### Clinical Diagnostic Screening (Phase 3 + Phase 2)
     Evaluates patient demographics and clinical symptoms (`age`, `gender`, `fever_duration_days`, `skin_manifestation`).
     
-    * **Output**: Disease prediction (*Dengue* or *Typhoid*), calibrated confidence probability, and real-time community outbreak context.
+    * **Output**: Disease prediction (*Dengue* or *Typhoid*), probability score, decision threshold, and community outbreak context.
+    * **Limitations / Disclaimer**: Triage-support prototype only — NOT a standalone diagnostic device. Training data are non-Pakistani multi-source cohorts (`Dengue_Cleaned1.csv`: 416 cases; `typhoid_clean.csv`: 9,386 confirmed cases). Confirm all cases with laboratory testing.
     * **Database**: Automatically logs intake record to Supabase `patient_intakes` when `save_to_db=true`.
     """
     disease_system = get_system()
@@ -464,7 +470,12 @@ def screen_patient(payload: PatientScreenRequest):
             "probabilities": diag["probabilities"],
             "community_context": ctx,
             "db_logged": db_logged,
-            "details": summary
+            "details": summary,
+            "disclaimer": (
+                "Triage-support prototype only, not a diagnostic device. "
+                "Trained on non-Pakistani multi-source datasets (416 Dengue positives vs 9,386 Typhoid cases); "
+                "confirm with clinical evaluation and laboratory diagnostics."
+            ),
         }
 
     except Exception as ex:

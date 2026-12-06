@@ -10,15 +10,17 @@ from pathlib import Path
 # Add project root to path
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
+import json
 import joblib
 import sklearn
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.svm import SVC
@@ -38,7 +40,30 @@ from sklearn.metrics import (
 import config
 
 
-def load_and_preprocess_clinical_data(include_labs: bool = True):
+def _parse_fever_duration(series: pd.Series, source_name: str = "dataset") -> pd.Series:
+    """
+    Explicitly parses Fever_Duration strings:
+    - '10+' -> 10.0 (prolonged >=10 day fever lower bound)
+    - '?' / empty -> NaN (left for train-fold median imputation)
+    - preserves sub-day acute values such as 0.25 and 0.5 days
+    """
+    raw = series.astype(str).str.strip()
+    plus_count = int((raw == "10+").sum())
+    qmark_count = int((raw == "?").sum())
+
+    cleaned = raw.replace({"10+": "10.0", "?": np.nan, "": np.nan, "nan": np.nan, "None": np.nan})
+    numeric = pd.to_numeric(cleaned, errors="coerce")
+    sub_day_count = int(((numeric > 0) & (numeric < 1.0)).sum())
+
+    if plus_count or qmark_count or sub_day_count:
+        print(
+            f"  [{source_name}] Fever_Duration explicit handling: "
+            f"'10+'->{plus_count}, '?'(NaN)->{qmark_count}, sub-day(0.25/0.5)->{sub_day_count}"
+        )
+    return numeric
+
+
+def load_and_preprocess_clinical_data(include_labs: bool = True, feature_subset=None):
     print("Loading clinical datasets...")
     dengue_raw = pd.read_csv(config.DENGUE_CLINICAL_DATA)
     typhoid_raw = pd.read_csv(config.TYPHOID_CLINICAL_DATA)
@@ -48,7 +73,7 @@ def load_and_preprocess_clinical_data(include_labs: bool = True):
     d["Age"] = pd.to_numeric(dengue_raw["Age"], errors="coerce")
     d["Gender"] = dengue_raw["Gender"].astype(str).str.strip().str.title()
     d["Fever"] = pd.to_numeric(dengue_raw["Fever"], errors="coerce")
-    d["Fever_Duration"] = pd.to_numeric(dengue_raw["Fever_Duration"], errors="coerce")
+    d["Fever_Duration"] = _parse_fever_duration(dengue_raw["Fever_Duration"], "Dengue_Cleaned1")
     d["Skin_Manifestation"] = (
         dengue_raw["Rash"]
         .astype(str)
@@ -65,7 +90,7 @@ def load_and_preprocess_clinical_data(include_labs: bool = True):
     t = pd.DataFrame()
     t["Age"] = pd.to_numeric(typhoid_raw["Age"], errors="coerce")
     t["Gender"] = typhoid_raw["Gender"].astype(str).str.strip().str.title()
-    t["Fever_Duration"] = pd.to_numeric(typhoid_raw["Fever Duration (Days)"], errors="coerce")
+    t["Fever_Duration"] = _parse_fever_duration(typhoid_raw["Fever Duration (Days)"], "typhoid_clean")
     t["Fever"] = (t["Fever_Duration"] > 0).astype(int)
     t["Skin_Manifestation"] = (
         typhoid_raw["Skin Manifestations"]
@@ -83,17 +108,15 @@ def load_and_preprocess_clinical_data(include_labs: bool = True):
     t_confirmed = t[typhoid_raw["Typhoid Status"].isin(confirmed_typhoid)].copy()
     t_confirmed["Disease"] = "Typhoid"
 
-    # Combine Dengue + Confirmed Typhoid
+    # Combine Dengue + Confirmed Typhoid (leave NaNs for Pipeline SimpleImputer to avoid split leakage)
     combined = pd.concat([d, t_confirmed], ignore_index=True)
 
-    # Impute missing values with median
-    impute_cols = ["Age", "Fever_Duration", "Skin_Manifestation", "Platelet_Count", "WBC"]
-    for col in impute_cols:
-        combined[col] = combined[col].fillna(combined[col].median())
-
-    features = ["Age", "Gender", "Fever_Duration", "Skin_Manifestation"]
-    if include_labs:
-        features.extend(["Platelet_Count", "WBC"])
+    if feature_subset is not None:
+        features = list(feature_subset)
+    else:
+        features = ["Age", "Gender", "Fever_Duration", "Skin_Manifestation"]
+        if include_labs:
+            features.extend(["Platelet_Count", "WBC"])
 
     X = combined[features].copy()
     y = combined["Disease"].copy()
@@ -121,24 +144,109 @@ def _compute_classification_metrics(y_true, y_pred, dengue_probs, dengue_label="
 
 def _build_preprocessor(features):
     numeric_features = [f for f in features if f != "Gender"]
-    categorical_features = ["Gender"]
+    categorical_features = [f for f in features if f == "Gender"]
 
-    numeric_pipe = Pipeline([
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler()),
-    ])
+    transformers = []
+    if numeric_features:
+        numeric_pipe = Pipeline([
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler()),
+        ])
+        transformers.append(("numeric", numeric_pipe, numeric_features))
 
-    categorical_pipe = Pipeline([
-        ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("encoder", OneHotEncoder(handle_unknown="ignore", drop="if_binary")),
-    ])
+    if categorical_features:
+        categorical_pipe = Pipeline([
+            ("imputer", SimpleImputer(strategy="most_frequent")),
+            ("encoder", OneHotEncoder(handle_unknown="ignore", drop="if_binary")),
+        ])
+        transformers.append(("categorical", categorical_pipe, categorical_features))
 
-    return ColumnTransformer(
-        transformers=[
-            ("numeric", numeric_pipe, numeric_features),
-            ("categorical", categorical_pipe, categorical_features),
-        ]
-    )
+    return ColumnTransformer(transformers=transformers)
+
+
+def _evaluate_stratified_5fold(X, y, features, model_factory, dengue_label="Dengue", typhoid_label="Typhoid"):
+    """Runs stratified 5-fold CV with validation-selected threshold per fold and reports mean ± std."""
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    fold_metrics = []
+    for train_idx, test_idx in skf.split(X, y):
+        X_tr_full, X_te = X.iloc[train_idx], X.iloc[test_idx]
+        y_tr_full, y_te = y.iloc[train_idx], y.iloc[test_idx]
+
+        X_tr, X_va, y_tr, y_va = train_test_split(
+            X_tr_full, y_tr_full, test_size=0.20, random_state=42, stratify=y_tr_full
+        )
+        val_pipe = Pipeline([("preprocessor", _build_preprocessor(features)), ("classifier", model_factory())])
+        val_pipe.fit(X_tr, y_tr)
+        val_d_idx = list(val_pipe.classes_).index(dengue_label)
+        val_probs = val_pipe.predict_proba(X_va)[:, val_d_idx]
+        th, _, _ = _select_validation_threshold(y_va, val_probs, dengue_label=dengue_label, target_recall=0.90)
+
+        fold_pipe = Pipeline([("preprocessor", _build_preprocessor(features)), ("classifier", model_factory())])
+        fold_pipe.fit(X_tr_full, y_tr_full)
+        d_idx = list(fold_pipe.classes_).index(dengue_label)
+        te_probs = fold_pipe.predict_proba(X_te)[:, d_idx]
+        te_preds = np.where(te_probs >= th, dengue_label, typhoid_label)
+        fold_metrics.append(_compute_classification_metrics(y_te, te_preds, te_probs, dengue_label, typhoid_label))
+
+    summary = {}
+    for key in ["accuracy", "balanced_accuracy", "macro_f1", "roc_auc", "pr_auc", "dengue_precision", "dengue_recall"]:
+        vals = [m[key] for m in fold_metrics]
+        summary[key] = {"mean": round(float(np.mean(vals)), 4), "std": round(float(np.std(vals)), 4)}
+    return summary
+
+
+def _run_baselines(X_test, y_test, dengue_label="Dengue", typhoid_label="Typhoid"):
+    """Evaluates trivial clinical rule (Fever_Duration > 7 -> Typhoid) and majority class baseline."""
+    n = len(y_test)
+    # 1. Majority class (Typhoid)
+    maj_preds = np.array([typhoid_label] * n)
+    maj_probs = np.zeros(n)
+    maj_m = _compute_classification_metrics(y_test, maj_preds, maj_probs, dengue_label, typhoid_label)
+
+    # 2. Trivial clinical rule: Fever_Duration > 7 -> Typhoid, else Dengue
+    fever_vals = pd.to_numeric(X_test["Fever_Duration"], errors="coerce").fillna(7.0).values
+    rule_preds = np.where(fever_vals > 7.0, typhoid_label, dengue_label)
+    rule_probs = np.where(fever_vals <= 7.0, 1.0, 0.0)
+    rule_m = _compute_classification_metrics(y_test, rule_preds, rule_probs, dengue_label, typhoid_label)
+
+    return {"majority_class_typhoid": maj_m, "clinical_rule_fever_gt_7": rule_m}
+
+
+def _evaluate_ablation_variant(X, y, features, variant_name, dengue_label="Dengue", typhoid_label="Typhoid"):
+    """Trains and evaluates RandomForestClassifier on a specific feature subset (holdout + 5-fold CV)."""
+    X_tf, X_te, y_tf, y_te = train_test_split(X, y, test_size=0.20, random_state=42, stratify=y)
+    X_tr, X_va, y_tr, y_va = train_test_split(X_tf, y_tf, test_size=0.20, random_state=42, stratify=y_tf)
+
+    def rf_factory():
+        return RandomForestClassifier(
+            n_estimators=200,
+            max_depth=6,
+            class_weight="balanced",
+            min_samples_split=5,
+            random_state=42,
+            n_jobs=-1,
+        )
+
+    val_pipe = Pipeline([("preprocessor", _build_preprocessor(features)), ("classifier", rf_factory())])
+    val_pipe.fit(X_tr, y_tr)
+    val_probs = val_pipe.predict_proba(X_va)[:, list(val_pipe.classes_).index(dengue_label)]
+    th, rule_desc, _ = _select_validation_threshold(y_va, val_probs, dengue_label=dengue_label, target_recall=0.90)
+
+    pipe = Pipeline([("preprocessor", _build_preprocessor(features)), ("classifier", rf_factory())])
+    pipe.fit(X_tf, y_tf)
+    te_probs = pipe.predict_proba(X_te)[:, list(pipe.classes_).index(dengue_label)]
+    te_preds = np.where(te_probs >= th, dengue_label, typhoid_label)
+    holdout_m = _compute_classification_metrics(y_te, te_preds, te_probs, dengue_label, typhoid_label)
+    holdout_m["threshold_used"] = th
+    holdout_m["threshold_rule"] = rule_desc
+
+    cv_summary = _evaluate_stratified_5fold(X, y, features, rf_factory, dengue_label, typhoid_label)
+    return {
+        "variant": variant_name,
+        "features": features,
+        "holdout": holdout_m,
+        "stratified_5fold_cv": cv_summary,
+    }
 
 
 def _select_validation_threshold(y_val, val_dengue_probs, dengue_label="Dengue", target_recall=0.90):
@@ -298,6 +406,87 @@ def train_identification_model(include_labs: bool = False):
     print("\nClassification Report:")
     print(classification_report(y_test, test_preds, digits=4))
 
+    # Stratified 5-Fold CV for production model (4-feature RF)
+    print("\n" + "=" * 72)
+    print("STRATIFIED 5-FOLD CV (Production 4-Feature RandomForest, mean ± std)")
+    print("=" * 72)
+    prod_factory = lambda: make_candidates()[best_name]
+    cv_5fold = _evaluate_stratified_5fold(X, y, features, prod_factory, dengue_label, typhoid_label)
+    for k, stats in cv_5fold.items():
+        print(f"  {k:18s}: {stats['mean']:.4f} ± {stats['std']:.4f}")
+
+    # Trivial Baselines on same held-out test split
+    baselines = _run_baselines(X_test, y_test, dengue_label, typhoid_label)
+    print("\n" + "=" * 72)
+    print("TRIVIAL BASELINES ON HELD-OUT TEST SPLIT")
+    print("=" * 72)
+    for b_name, bm in baselines.items():
+        print(
+            f"  {b_name:24s} | BalAcc={bm['balanced_accuracy']:.4f} | Acc={bm['accuracy']:.4f} | "
+            f"MacroF1={bm['macro_f1']:.4f} | Dengue Rec={bm['dengue_recall']:.4f} | Prec={bm['dengue_precision']:.4f}"
+        )
+
+    # Feature importance & Permutation importance (held-out test set)
+    print("\n" + "=" * 72)
+    print("FEATURE & PERMUTATION IMPORTANCE (Held-Out Balanced Accuracy Drop)")
+    print("=" * 72)
+    perm = permutation_importance(
+        pipeline,
+        X_test,
+        y_test,
+        scoring="balanced_accuracy",
+        n_repeats=10,
+        random_state=42,
+        n_jobs=-1,
+    )
+    perm_importances = {}
+    for idx, feat in enumerate(features):
+        perm_importances[feat] = {
+            "mean_drop": round(float(perm.importances_mean[idx]), 4),
+            "std": round(float(perm.importances_std[idx]), 4),
+        }
+        print(f"  Permutation [{feat:20s}]: {perm.importances_mean[idx]:+.4f} ± {perm.importances_std[idx]:.4f}")
+
+    gini_importances = {}
+    clf_step = pipeline.named_steps.get("classifier")
+    if hasattr(clf_step, "feature_importances_"):
+        feat_out = list(pipeline.named_steps["preprocessor"].get_feature_names_out())
+        for fn, imp in zip(feat_out, clf_step.feature_importances_):
+            gini_importances[fn] = round(float(imp), 4)
+            print(f"  RF Gini     [{fn:20s}]: {imp:.4f}")
+
+    # Ablations for dataset confound check:
+    # 1) include_labs=True (6 features: + Platelet_Count, WBC)
+    # 2) Symptoms only (Age & Gender removed)
+    print("\n" + "=" * 72)
+    print("CONFOUND & FEATURE ABLATION EXPERIMENTS (6-Feature Labs vs Symptoms-Only)")
+    print("=" * 72)
+    X_labs, y_labs, feats_labs = load_and_preprocess_clinical_data(include_labs=True)
+    ablation_labs = _evaluate_ablation_variant(X_labs, y_labs, feats_labs, "with_labs_6_features", dengue_label, typhoid_label)
+    X_symp, y_symp, feats_symp = load_and_preprocess_clinical_data(
+        include_labs=False,
+        feature_subset=["Fever_Duration", "Skin_Manifestation"],
+    )
+    ablation_symp = _evaluate_ablation_variant(X_symp, y_symp, feats_symp, "symptoms_only_no_age_gender", dengue_label, typhoid_label)
+
+    for ab in [ablation_labs, ablation_symp]:
+        hm = ab["holdout"]
+        cv = ab["stratified_5fold_cv"]
+        print(
+            f"  {ab['variant']:28s} | Holdout BalAcc={hm['balanced_accuracy']:.4f} "
+            f"(Rec={hm['dengue_recall']:.4f}, Prec={hm['dengue_precision']:.4f}, ROC-AUC={hm['roc_auc']:.4f}) | "
+            f"5-Fold CV BalAcc={cv['balanced_accuracy']['mean']:.4f}±{cv['balanced_accuracy']['std']:.4f}"
+        )
+
+    ablation_summary = {
+        "stratified_5fold_cv_4features": cv_5fold,
+        "baselines": baselines,
+        "permutation_importance_balanced_acc": perm_importances,
+        "rf_gini_importance": gini_importances,
+        "with_labs_6_features": ablation_labs,
+        "symptoms_only_no_age_gender": ablation_symp,
+    }
+
     model_payload = {
         "pipeline": pipeline,
         "model_type": best_name,
@@ -308,6 +497,7 @@ def train_identification_model(include_labs: bool = False):
         "optimal_threshold": optimal_threshold,
         "metrics": metrics,
         "model_comparison": comparison,
+        "ablations_and_cv": ablation_summary,
     }
 
     # Save artifact
@@ -318,6 +508,24 @@ def train_identification_model(include_labs: bool = False):
     for p in save_destinations:
         joblib.dump(model_payload, p)
         print(f"Saved identification model artifact to: {p}")
+
+    eval_json_path = config.SAVED_MODELS_DIR / "identification_evaluation.json"
+    eval_json_path.write_text(
+        json.dumps(
+            {
+                "model_type": best_name,
+                "sklearn_version": sklearn.__version__,
+                "features": features,
+                "optimal_threshold": optimal_threshold,
+                "held_out_metrics": metrics,
+                "model_comparison": comparison,
+                **ablation_summary,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"Saved identification ablation report to: {eval_json_path}")
 
     return model_payload
 
