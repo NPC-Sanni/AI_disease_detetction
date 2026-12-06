@@ -157,13 +157,16 @@ def train_svm_model(include_labs: bool = False):
     pipeline.fit(X_train, y_train)
 
     # Evaluate on held-out test set
+    dengue_label = "Dengue"
+    typhoid_label = "Typhoid"
     classes = list(pipeline.classes_)
-    dengue_idx = classes.index(dengue_label)
+    class_to_idx = {cls: idx for idx, cls in enumerate(classes)}
+    dengue_idx = class_to_idx[dengue_label]
     test_probs = pipeline.predict_proba(X_test)[:, dengue_idx]
     y_test_bin = (y_test == dengue_label).astype(int)
 
     test_preds_bin = (test_probs >= optimal_threshold).astype(int)
-    test_preds = np.array([dengue_label if p == 1 else ("Typhoid" if classes[0] == dengue_label else classes[0]) for p in test_preds_bin])
+    test_preds = np.array([dengue_label if p == 1 else typhoid_label for p in test_preds_bin])
 
     acc = accuracy_score(y_test, test_preds)
     bal_acc = balanced_accuracy_score(y_test, test_preds)
