@@ -2,7 +2,7 @@
 Data Ingestion & External Surveillance Sync Service
 Handles:
   1. Batch CSV Upload Evaluation:
-     - Phase 3: Clinical Patient Identification (batch SVM inference)
+     - Phase 3: Clinical Patient Identification (batch Random Forest inference)
      - Phase 1 & 2: Monthly Time-Series Refitting (Holt-Winters / SARIMA) & Z-score Anomaly Scan
   2. External Surveillance Sync:
      - OpenDengue Pakistan national/monthly repository (Figshare v2 API)
@@ -264,7 +264,7 @@ def evaluate_clinical_csv(
     apply_to_dashboard: bool = False,
 ) -> Dict[str, Any]:
     """
-    Runs Phase 3 SVM batch identification on patient rows. If a date column exists and yields
+    Runs Phase 3 batch identification on patient rows. If a date column exists and yields
     at least 3 monthly periods per disease, also triggers Phase 1 & 2 aggregation.
     """
     cols = list(df.columns)

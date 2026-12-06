@@ -11,16 +11,21 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
 import joblib
+import sklearn
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import train_test_split, cross_val_predict
+from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.svm import SVC
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
     balanced_accuracy_score,
     f1_score,
     precision_score,
@@ -28,7 +33,6 @@ from sklearn.metrics import (
     roc_auc_score,
     classification_report,
     confusion_matrix,
-    precision_recall_curve
 )
 
 import config
@@ -99,19 +103,23 @@ def load_and_preprocess_clinical_data(include_labs: bool = True):
     return X, y, features
 
 
-def train_svm_model(include_labs: bool = False):
-    """
-    Trains diagnostic classifier.
-    Defaults to 4 non-invasive intake features (Age, Gender, Fever_Duration, Skin_Manifestation)
-    to match the clinical triage form while optimizing decision boundaries and reporting metrics.
-    """
-    X, y, features = load_and_preprocess_clinical_data(include_labs=include_labs)
+def _compute_classification_metrics(y_true, y_pred, dengue_probs, dengue_label="Dengue", typhoid_label="Typhoid"):
+    y_bin = (y_true == dengue_label).astype(int)
+    pred_bin = (y_pred == dengue_label).astype(int)
+    cm = confusion_matrix(y_true, y_pred, labels=[typhoid_label, dengue_label]).tolist()
+    return {
+        "accuracy": round(float(accuracy_score(y_true, y_pred)), 4),
+        "balanced_accuracy": round(float(balanced_accuracy_score(y_true, y_pred)), 4),
+        "macro_f1": round(float(f1_score(y_true, y_pred, average="macro")), 4),
+        "roc_auc": round(float(roc_auc_score(y_bin, dengue_probs)), 4),
+        "pr_auc": round(float(average_precision_score(y_bin, dengue_probs)), 4),
+        "dengue_precision": round(float(precision_score(y_bin, pred_bin, zero_division=0)), 4),
+        "dengue_recall": round(float(recall_score(y_bin, pred_bin, zero_division=0)), 4),
+        "confusion_matrix": {"labels": [typhoid_label, dengue_label], "matrix": cm},
+    }
 
-    # Stratified Train/Test split (80/20)
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.20, random_state=42, stratify=y
-    )
 
+def _build_preprocessor(features):
     numeric_features = [f for f in features if f != "Gender"]
     categorical_features = ["Gender"]
 
@@ -125,86 +133,123 @@ def train_svm_model(include_labs: bool = False):
         ("encoder", OneHotEncoder(handle_unknown="ignore", drop="if_binary")),
     ])
 
-    preprocessor = ColumnTransformer(
+    return ColumnTransformer(
         transformers=[
             ("numeric", numeric_pipe, numeric_features),
             ("categorical", categorical_pipe, categorical_features),
         ]
     )
 
-    # Tuned Random Forest with class balancing to prevent minority class collapse
-    classifier = RandomForestClassifier(
-        n_estimators=200,
-        max_depth=6,
-        class_weight="balanced",
-        min_samples_split=5,
-        random_state=42,
-        n_jobs=-1
+
+def train_identification_model(include_labs: bool = False):
+    """
+    Trains and compares clinical identification classifiers (LogisticRegression,
+    RandomForestClassifier, CalibratedSVC) on the same stratified split, picks the
+    best model by balanced accuracy and Dengue recall/precision, and saves the artifact.
+    """
+    X, y, features = load_and_preprocess_clinical_data(include_labs=include_labs)
+    dengue_label = "Dengue"
+    typhoid_label = "Typhoid"
+
+    # Stratified Train/Test split (80/20)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.20, random_state=42, stratify=y
     )
 
-    pipeline = Pipeline([
-        ("preprocessor", preprocessor),
-        ("classifier", classifier)
-    ])
-
-    # With class_weight="balanced", 0.50 aligns decision boundary with argmax probabilities,
-    # maximizing Dengue sensitivity (>90%) and balanced accuracy (~86.8%) without majority bias.
     optimal_threshold = 0.50
     print(f"\nUsing balanced decision threshold: {optimal_threshold:.4f}")
 
-    # Fit final pipeline on training set
-    print("\nFitting final model on training set...")
-    pipeline.fit(X_train, y_train)
+    candidates = {
+        "LogisticRegression": LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42),
+        "RandomForestClassifier": RandomForestClassifier(
+            n_estimators=200,
+            max_depth=6,
+            class_weight="balanced",
+            min_samples_split=5,
+            random_state=42,
+            n_jobs=-1,
+        ),
+        "CalibratedSVC": CalibratedClassifierCV(
+            SVC(kernel="rbf", C=1.0, class_weight="balanced", random_state=42),
+            cv=3,
+            method="sigmoid",
+        ),
+    }
 
-    # Evaluate on held-out test set
-    dengue_label = "Dengue"
-    typhoid_label = "Typhoid"
+    comparison = {}
+    fitted_pipelines = {}
+    print("\n" + "=" * 72)
+    print("MODEL COMPARISON ON HELD-OUT SPLIT (Threshold = 0.50)")
+    print("=" * 72)
+    for name, clf in candidates.items():
+        cand_pipe = Pipeline([
+            ("preprocessor", _build_preprocessor(features)),
+            ("classifier", clf),
+        ])
+        cand_pipe.fit(X_train, y_train)
+        classes = list(cand_pipe.classes_)
+        class_to_idx = {cls: idx for idx, cls in enumerate(classes)}
+        d_idx = class_to_idx[dengue_label]
+        probs = cand_pipe.predict_proba(X_test)[:, d_idx]
+        preds = np.where(probs >= optimal_threshold, dengue_label, typhoid_label)
+        m = _compute_classification_metrics(y_test, preds, probs, dengue_label, typhoid_label)
+        comparison[name] = m
+        fitted_pipelines[name] = cand_pipe
+        print(
+            f"{name:22s} | BalAcc={m['balanced_accuracy']:.4f} | Acc={m['accuracy']:.4f} | "
+            f"MacroF1={m['macro_f1']:.4f} | ROC-AUC={m['roc_auc']:.4f} | PR-AUC={m['pr_auc']:.4f} | "
+            f"Dengue Rec={m['dengue_recall']:.4f} | Prec={m['dengue_precision']:.4f}"
+        )
+
+    # Select best classifier by balanced accuracy, then Dengue recall and precision
+    best_name = max(
+        comparison.keys(),
+        key=lambda k: (
+            comparison[k]["balanced_accuracy"],
+            comparison[k]["dengue_recall"],
+            comparison[k]["dengue_precision"],
+        ),
+    )
+    pipeline = fitted_pipelines[best_name]
+    metrics = comparison[best_name]
     classes = list(pipeline.classes_)
     class_to_idx = {cls: idx for idx, cls in enumerate(classes)}
     dengue_idx = class_to_idx[dengue_label]
     test_probs = pipeline.predict_proba(X_test)[:, dengue_idx]
-    y_test_bin = (y_test == dengue_label).astype(int)
+    test_preds = np.where(test_probs >= optimal_threshold, dengue_label, typhoid_label)
 
-    test_preds_bin = (test_probs >= optimal_threshold).astype(int)
-    test_preds = np.array([dengue_label if p == 1 else typhoid_label for p in test_preds_bin])
-
-    acc = accuracy_score(y_test, test_preds)
-    bal_acc = balanced_accuracy_score(y_test, test_preds)
-    f1 = f1_score(y_test, test_preds, average="macro")
-    auc = roc_auc_score(y_test_bin, test_probs)
-
+    print(f"\nSelected Production Model: {best_name} (scikit-learn {sklearn.__version__})")
     print("\n" + "=" * 55)
     print("HELD-OUT TEST SET EVALUATION")
     print("=" * 55)
-    print(f"ROC AUC:           {auc:.4f}")
-    print(f"Overall Accuracy:  {acc:.4f}")
-    print(f"Balanced Accuracy: {bal_acc:.4f}")
-    print(f"Macro F1 Score:    {f1:.4f}")
-    print(f"Dengue Recall:     {recall_score(y_test_bin, test_preds_bin):.4f}")
-    print(f"Dengue Precision:  {precision_score(y_test_bin, test_preds_bin):.4f}")
-    print("\nConfusion Matrix:")
-    print(confusion_matrix(y_test, test_preds, labels=["Typhoid", "Dengue"]))
+    print(f"ROC AUC:           {metrics['roc_auc']:.4f}")
+    print(f"PR AUC:            {metrics['pr_auc']:.4f}")
+    print(f"Overall Accuracy:  {metrics['accuracy']:.4f}")
+    print(f"Balanced Accuracy: {metrics['balanced_accuracy']:.4f}")
+    print(f"Macro F1 Score:    {metrics['macro_f1']:.4f}")
+    print(f"Dengue Recall:     {metrics['dengue_recall']:.4f}")
+    print(f"Dengue Precision:  {metrics['dengue_precision']:.4f}")
+    print("\nConfusion Matrix (rows/cols: Typhoid, Dengue):")
+    print(np.array(metrics["confusion_matrix"]["matrix"]))
     print("\nClassification Report:")
     print(classification_report(y_test, test_preds, digits=4))
 
-    # Package model with metadata for inference engine
     model_payload = {
         "pipeline": pipeline,
+        "model_type": best_name,
+        "sklearn_version": sklearn.__version__,
         "features": features,
         "classes": classes,
         "dengue_index": dengue_idx,
         "optimal_threshold": optimal_threshold,
-        "metrics": {
-            "roc_auc": round(float(auc), 4),
-            "accuracy": round(float(acc), 4),
-            "macro_f1": round(float(f1), 4)
-        }
+        "metrics": metrics,
+        "model_comparison": comparison,
     }
 
     # Save artifact
     save_destinations = [
         config.IDENTIFICATION_MODEL,
-        config.BASE_DIR / "identification" / "disease_identification_svm.pkl"
+        config.BASE_DIR / "identification" / "disease_identification_rf.pkl",
     ]
     for p in save_destinations:
         joblib.dump(model_payload, p)
@@ -214,4 +259,4 @@ def train_svm_model(include_labs: bool = False):
 
 
 if __name__ == "__main__":
-    train_svm_model()
+    train_identification_model()

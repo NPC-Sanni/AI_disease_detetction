@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 import config
-from training.train_identification import train_svm_model
+from training.train_identification import train_identification_model
 
 
 class DiseaseIdentifier:
@@ -16,38 +16,46 @@ class DiseaseIdentifier:
         """Unpacks pipeline and threshold metadata from artifact."""
         if isinstance(self.raw_artifact, dict) and "pipeline" in self.raw_artifact:
             self.pipeline = self.raw_artifact["pipeline"]
+            self.model_type = self.raw_artifact.get("model_type", type(self.pipeline.named_steps.get("classifier", self.pipeline)).__name__)
+            self.sklearn_version = self.raw_artifact.get("sklearn_version")
             self.optimal_threshold = float(self.raw_artifact.get("optimal_threshold", 0.5))
             self.classes = list(self.raw_artifact.get("classes", ["Dengue", "Typhoid"]))
             self.dengue_index = int(self.raw_artifact.get("dengue_index", self.classes.index("Dengue") if "Dengue" in self.classes else 0))
             self.feature_names = self.raw_artifact.get("features", ["Age", "Gender", "Fever_Duration", "Skin_Manifestation"])
             self.metrics = self.raw_artifact.get("metrics", {})
+            self.model_comparison = self.raw_artifact.get("model_comparison", {})
         else:
             self.pipeline = self.raw_artifact
+            self.model_type = type(self.pipeline).__name__
+            self.sklearn_version = None
             self.optimal_threshold = 0.5
             self.classes = list(getattr(self.pipeline, "classes_", ["Dengue", "Typhoid"]))
             self.dengue_index = self.classes.index("Dengue") if "Dengue" in self.classes else 0
             self.feature_names = ["Age", "Gender", "Fever_Duration", "Skin_Manifestation"]
             self.metrics = {}
+            self.model_comparison = {}
 
     def _load_or_train(self):
-        # 1. Check primary saved models path
-        if self.model_path.exists():
-            try:
-                return joblib.load(self.model_path)
-            except Exception as e:
-                print(f"Notice: Primary model at {self.model_path} cannot be unpickled ({e}).")
+        candidates = [
+            self.model_path,
+            config.BASE_DIR / "identification" / "disease_identification_rf.pkl",
+            getattr(config, "LEGACY_IDENTIFICATION_MODEL", config.SAVED_MODELS_DIR / "disease_identification_svm.pkl"),
+            config.BASE_DIR / "identification" / "disease_identification_svm.pkl",
+        ]
+        seen = set()
+        for path in candidates:
+            if path in seen:
+                continue
+            seen.add(path)
+            if path.exists():
+                try:
+                    return joblib.load(path)
+                except Exception as e:
+                    print(f"Notice: Model at {path} cannot be unpickled ({e}).")
 
-        # 2. Check fallback location
-        fallback = config.BASE_DIR / "identification" / "disease_identification_svm.pkl"
-        if fallback.exists() and fallback != self.model_path:
-            try:
-                return joblib.load(fallback)
-            except Exception:
-                pass
-
-        # 3. Train on the fly and persist
+        # Train on the fly and persist
         print("Training fresh diagnostic model locally using available datasets...")
-        return train_svm_model()
+        return train_identification_model()
 
     def _clean_input(
         self,

@@ -161,7 +161,7 @@ export default function DataIngestion({ apiBase, onModelsUpdated, say }) {
           <div className="panel-head">
             <div>
               <h2>Hospital CSV Batch Evaluation</h2>
-              <p>Supports Clinical Patient records (SVM) & Monthly Surveillance counts (Holt-Winters / SARIMA)</p>
+              <p>Supports Clinical Patient records (Random Forest) & Monthly Surveillance counts (Holt-Winters / SARIMA)</p>
             </div>
           </div>
 
@@ -190,7 +190,7 @@ export default function DataIngestion({ apiBase, onModelsUpdated, say }) {
                 Evaluation Mode
                 <select value={mode} onChange={e => setMode(e.target.value)}>
                   <option value="auto">Auto-Detect CSV Type</option>
-                  <option value="clinical">Clinical Identification (SVM)</option>
+                  <option value="clinical">Clinical Identification (Random Forest)</option>
                   <option value="single_ts">Single Disease Forecast & Z-Score</option>
                   <option value="dual_ts">Dual Disease Forecast (Dengue + Typhoid)</option>
                 </select>
@@ -316,7 +316,7 @@ export default function DataIngestion({ apiBase, onModelsUpdated, say }) {
           <div className="panel-head">
             <div>
               <h2>Clinical Batch Identification Results · {csvResult.filename}</h2>
-              <p>Phase 3 SVM Diagnostic Classifier evaluated {fmt(csvResult.total_evaluated)} patient records</p>
+              <p>Phase 3 Random Forest Diagnostic Classifier evaluated {fmt(csvResult.total_evaluated)} patient records</p>
             </div>
             <div className="legend">
               <Badge>{fmt(csvResult.summary?.dengue_identified)} Dengue</Badge>
@@ -333,7 +333,7 @@ export default function DataIngestion({ apiBase, onModelsUpdated, say }) {
                   <th>Age / Gender</th>
                   <th>Fever Days</th>
                   <th>Skin Rash</th>
-                  <th>SVM Diagnosis</th>
+                  <th>Predicted Disease</th>
                   <th>Confidence</th>
                   <th>Dengue Prob</th>
                   <th>Typhoid Prob</th>

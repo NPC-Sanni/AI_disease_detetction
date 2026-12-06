@@ -38,7 +38,7 @@ def log_patient_intake(
     doctor_confirmed_disease: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Logs Phase 3 SVM clinical diagnosis output to Supabase patient_intakes table.
+    Logs Phase 3 clinical diagnosis output to Supabase patient_intakes table.
     """
     client = get_supabase_client()
     data = {

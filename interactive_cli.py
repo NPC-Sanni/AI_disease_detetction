@@ -198,7 +198,7 @@ def handle_retrain():
     print("-" * 50)
     from training.train_dengue_forecast import train_dengue_model
     from training.train_typhoid_forecast import train_typhoid_model
-    from training.train_identification import train_svm_model
+    from training.train_identification import train_identification_model
 
     print("\n[1/3] Training Dengue Holt-Winters Model...")
     train_dengue_model()
@@ -206,8 +206,8 @@ def handle_retrain():
     print("\n[2/3] Training Typhoid SARIMA Model...")
     train_typhoid_model()
 
-    print("\n[3/3] Training Disease Identification SVM...")
-    train_svm_model()
+    print("\n[3/3] Training Disease Identification Random Forest...")
+    train_identification_model()
 
     print("\nAll models retrained successfully!")
 

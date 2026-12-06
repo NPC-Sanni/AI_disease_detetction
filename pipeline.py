@@ -3,7 +3,7 @@ Unified Integrated Pipeline: AI-Based Infectious Disease Detection and Monitorin
 Integrates:
   Phase 1: Time-Series Forecasting (Dengue Holt-Winters, Typhoid SARIMA)
   Phase 2: Outbreak Anomaly & Risk Detection (Z-score thresholds)
-  Phase 3: Clinical Disease Identification (SVM symptom classifier)
+  Phase 3: Clinical Disease Identification (Random Forest symptom classifier)
 """
 
 import pandas as pd

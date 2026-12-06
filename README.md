@@ -17,8 +17,8 @@ The system integrates three core analytical phases into a single unified pipelin
      - $\text{Alert}: 2.0 \le Z < 3.0$
      - $\text{Critical Outbreak}: Z \ge 3.0$
 3. **Phase 3: Patient Clinical Disease Identification**
-   - A **Support Vector Machine (SVM)** classifier with balanced class weighting.
-   - Evaluates readily available clinical intake features (`Age`, `Gender`, `Fever_Duration`, `Skin_Manifestation`) to rapidly distinguish between Dengue and Typhoid with calibrated confidence scores.
+   - A **Random Forest Classifier** (`RandomForestClassifier`, `class_weight="balanced"`, selected over Logistic Regression and Calibrated SVC on held-out balanced accuracy and Dengue recall).
+   - Evaluates readily available clinical intake features (`Age`, `Gender`, `Fever_Duration`, `Skin_Manifestation`) to rapidly distinguish between Dengue and Typhoid with probability estimates.
 4. **Unified System Pipeline (`pipeline.py`)**
    - Connects community-level outbreak surveillance with individual patient intake to deliver context-aware clinical decision support.
 
@@ -39,7 +39,7 @@ D:\NUML_FYP\models\
 ├── saved_models\                        # Production serialized model artifacts (.pkl)
 │   ├── dengue_holt_winters_monthly.pkl
 │   ├── typhoid_sarima_monthly.pkl
-│   └── disease_identification_svm.pkl
+│   └── disease_identification_rf.pkl
 │
 ├── forecasting\                         # Phase 1: Forecasting modules
 │   ├── __init__.py
@@ -52,14 +52,14 @@ D:\NUML_FYP\models\
 │
 ├── identification\                      # Phase 3: Clinical patient identification
 │   ├── __init__.py
-│   ├── identifier.py                    # DiseaseIdentifier (SVM inference & confidence)
-│   └── disease_identification_svm.pkl   # Local artifact copy
+│   ├── identifier.py                    # DiseaseIdentifier (Random Forest inference & probability)
+│   └── disease_identification_rf.pkl    # Local artifact copy
 │
 ├── training\                            # Standalone, repeatable model training scripts
 │   ├── __init__.py
 │   ├── train_dengue_forecast.py         # Trains & evaluates Dengue Holt-Winters
 │   ├── train_typhoid_forecast.py        # Aggregates & fits Typhoid SARIMAX
-│   └── train_identification.py          # Preprocesses clinical data & trains SVM
+│   └── train_identification.py          # Preprocesses clinical data & trains Random Forest
 │
 ├── config.py                            # Central paths, feature lists, and Z-score thresholds
 ├── pipeline.py                          # Integrated end-to-end system demo
@@ -155,15 +155,15 @@ python training/train_typhoid_forecast.py
 - Aggregates confirmed cases from `Datasets/Typhoid_Surveillance_Clean.csv` into continuous monthly frequencies.
 - Fits a $\text{SARIMAX}(1, 1, 1) \times (1, 0, 1)_{12}$ model and saves the fitted result.
 
-### 3. Train Disease Identifier (SVM Classifier)
+### 3. Train Disease Identifier (Random Forest Classifier)
 ```bash
 python training/train_identification.py
 ```
 - Combines clinical records from `Dengue_Cleaned1.csv` and confirmed cases from `typhoid_clean.csv`.
 - Imputes missing numerical values using median strategy.
 - Uses `ColumnTransformer` with `StandardScaler` on numerical features and `OneHotEncoder` on categorical features (`Gender`).
-- Fits an RBF-kernel `SVC` with `class_weight="balanced"`.
-- Achieves **~86% Balanced Accuracy** and **>92% Sensitivity on Dengue**.
+- Compares Logistic Regression, `RandomForestClassifier`, and `CalibratedClassifierCV(SVC)` on the same stratified 80/20 split and selects `RandomForestClassifier` (`n_estimators=200, max_depth=6, class_weight="balanced"`).
+- Held-out test metrics (scikit-learn `1.9.0`, threshold `0.50`): **83.63% Accuracy**, **86.85% Balanced Accuracy**, **0.6127 Macro F1**, **0.9213 ROC-AUC**, **0.3080 PR-AUC**, **90.36% Dengue Recall**, **19.33% Dengue Precision**.
 
 ---
 

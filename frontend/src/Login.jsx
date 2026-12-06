@@ -265,7 +265,7 @@ export default function Login({ apiBase, onLoginSuccess }) {
             <div className="auth-feat-item">
               <span className="auth-feat-icon">⊙</span>
               <div>
-                <strong>Calibrated SVM Clinical Diagnosis</strong>
+                <strong>Random Forest Clinical Screening</strong>
                 <small>Rapid differential screening from intake symptoms & fever history</small>
               </div>
             </div>

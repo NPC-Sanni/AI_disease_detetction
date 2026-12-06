@@ -20,7 +20,8 @@ SAVED_MODELS_DIR.mkdir(exist_ok=True)
 # Model file paths
 DENGUE_FORECAST_MODEL = SAVED_MODELS_DIR / "dengue_holt_winters_monthly.pkl"
 TYPHOID_FORECAST_MODEL = SAVED_MODELS_DIR / "typhoid_sarima_monthly.pkl"
-IDENTIFICATION_MODEL = SAVED_MODELS_DIR / "disease_identification_svm.pkl"
+IDENTIFICATION_MODEL = SAVED_MODELS_DIR / "disease_identification_rf.pkl"
+LEGACY_IDENTIFICATION_MODEL = SAVED_MODELS_DIR / "disease_identification_svm.pkl"
 
 # Anomaly detection thresholds (Z-score)
 Z_ALERT_THRESHOLD = 2.0

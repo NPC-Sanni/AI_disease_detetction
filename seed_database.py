@@ -6,7 +6,7 @@ Populates Supabase with:
 1. Healthcare Centers (Hospitals & Surveillance Hubs)
 2. 6-Month Time-Series Forecasts (Holt-Winters Dengue & SARIMA Typhoid)
 3. Outbreak Anomaly Alerts (Triggered when Z >= 2.0)
-4. Realistic Patient Clinical Intake Records (Processed through SVM Classifier)
+4. Realistic Patient Clinical Intake Records (Processed through Identification Classifier)
 """
 
 import sys
@@ -69,7 +69,7 @@ def seed_surveillance_and_alerts(system: InfectiousDiseaseSystem):
 
 
 def seed_patient_intakes(system: InfectiousDiseaseSystem, centers):
-    print("\n[4/4] Processing & Seeding Patient Diagnostic Records (SVM Inference)...")
+    print("\n[4/4] Processing & Seeding Patient Diagnostic Records (Random Forest Inference)...")
     sample_patients = [
         {"code": "PAT-ISB-001", "age": 28, "gender": "Male", "fever": 4, "rash": True, "doctor": "Dengue"},
         {"code": "PAT-RWP-002", "age": 45, "gender": "Female", "fever": 14, "rash": False, "doctor": "Typhoid"},

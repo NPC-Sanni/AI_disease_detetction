@@ -5,7 +5,7 @@ NUML Final Year Project (FYP)
 Exposes RESTful endpoints for:
   - Phase 1: Time-Series Forecasting (Dengue Holt-Winters, Typhoid SARIMA)
   - Phase 2: Outbreak Anomaly & Risk Detection (Z-Score Thresholds)
-  - Phase 3: Clinical Patient Disease Identification (SVM Classifier)
+  - Phase 3: Clinical Patient Disease Identification (Random Forest Classifier)
   - Cloud Database: Supabase Integration (Patient Logs, Surveillance Records, Alerts)
 """
 
@@ -61,7 +61,7 @@ app = FastAPI(
 This REST API serves three analytical phases:
 1. **Time-Series Forecasting**: Dengue (Holt-Winters) and Typhoid (SARIMA) monthly projections.
 2. **Outbreak Risk & Anomaly Detection**: Statistical Z-score evaluation against historical baselines.
-3. **Clinical Patient Screening**: Multi-feature SVM disease classifier (Dengue vs. Typhoid) with confidence scoring.
+3. **Clinical Patient Screening**: Multi-feature Random Forest disease classifier (Dengue vs. Typhoid) with probability scoring.
 4. **Cloud Database (Supabase)**: Persistent storage for patient screening logs, forecast trends, and outbreak alert alarms.
     """,
     version="1.0.0",
@@ -129,7 +129,8 @@ class SystemHealthResponse(BaseModel):
     status: str
     dengue_model: str
     typhoid_model: str
-    identification_svm: str
+    identification_model: str
+    identification_metrics: Dict[str, Any] = {}
     supabase_database: str
     message: str
 
@@ -207,6 +208,7 @@ def root_info():
         "redoc": "/redoc",
         "endpoints": {
             "health": "/api/v1/health",
+            "model_info": "/api/v1/model/info",
             "auth_login": "/api/v1/auth/login (POST)",
             "auth_register": "/api/v1/auth/register (POST)",
             "auth_me": "/api/v1/auth/me (GET)",
@@ -349,6 +351,7 @@ def update_profile(
 @app.get("/api/v1/health", response_model=SystemHealthResponse, tags=["System Information"])
 def health_check():
     """Verifies operational status of all ML models and Supabase cloud connectivity."""
+    disease_system = get_system()
     db_status = "UNKNOWN"
     try:
         client = db_client.get_supabase_client()
@@ -357,13 +360,49 @@ def health_check():
     except Exception as e:
         db_status = f"OFFLINE ({e})"
 
+    id_model_name = getattr(disease_system.identifier, "model_type", "RandomForestClassifier")
     return {
         "status": "healthy" if "ONLINE" in db_status else "degraded",
         "dengue_model": "Online (Holt-Winters Exponential Smoothing)",
         "typhoid_model": "Online (SARIMA Multi-seasonal)",
-        "identification_svm": "Online (Calibrated RBF Support Vector Machine)",
+        "identification_model": f"Online ({id_model_name})",
+        "identification_metrics": getattr(disease_system.identifier, "metrics", {}),
         "supabase_database": db_status,
         "message": "All diagnostic and surveillance models ready for inference."
+    }
+
+
+@app.get("/api/v1/model/info", tags=["System Information"])
+def get_model_info():
+    """Returns truthful model metadata, scikit-learn version, held-out metrics, and model comparisons."""
+    disease_system = get_system()
+    identifier = disease_system.identifier
+    eval_report = {}
+    report_path = disease_system.dengue_forecaster.model_path.parent / "evaluation_report.json"
+    if report_path.exists():
+        try:
+            import json
+            eval_report = json.loads(report_path.read_text(encoding="utf-8"))
+        except Exception:
+            eval_report = {}
+
+    return {
+        "identification": {
+            "model_type": getattr(identifier, "model_type", "RandomForestClassifier"),
+            "sklearn_version": getattr(identifier, "sklearn_version", None),
+            "features": getattr(identifier, "feature_names", []),
+            "classes": getattr(identifier, "classes", []),
+            "optimal_threshold": getattr(identifier, "optimal_threshold", 0.5),
+            "held_out_metrics": getattr(identifier, "metrics", {}),
+            "model_comparison": getattr(identifier, "model_comparison", {}),
+        },
+        "forecasting": {
+            "dengue_model": "Holt-Winters Exponential Smoothing",
+            "dengue_source": getattr(disease_system.dengue_forecaster, "data_source", "baseline_csv"),
+            "typhoid_model": "SARIMA(1,0,1)x(1,0,0,12)",
+            "typhoid_source": getattr(disease_system.typhoid_forecaster, "data_source", "baseline_csv"),
+            "evaluation_report": eval_report,
+        },
     }
 
 
@@ -1022,7 +1061,7 @@ def ingest_csv_data(payload: CsvIngestRequest):
     """
     ### Batch Hospital CSV Ingestion (Phase 1, 2 & 3)
     Evaluates an uploaded hospital CSV file automatically:
-    - **Clinical Patient CSV**: Runs Phase 3 SVM identification (`predict_batch`) for every patient row,
+    - **Clinical Patient CSV**: Runs Phase 3 Random Forest identification (`predict_batch`) for every patient row,
       and if dates are included (>= 3 months), aggregates monthly cases for forecasting & Z-score alerts.
     - **Surveillance Time-Series CSV**: Refits Holt-Winters / SARIMA on the uploaded monthly series,
       computes Z-score historical anomalies, and produces updated multi-month outbreak forecasts.
