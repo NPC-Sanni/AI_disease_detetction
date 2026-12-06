@@ -127,6 +127,9 @@ export default function App() {
 
   const forecastRows = useMemo(() => [...(summary?.dengue || []), ...(summary?.typhoid || [])].sort((a, b) => String(a.Date).localeCompare(String(b.Date))), [summary]);
   const riskAlerts = summary?.active_outbreak_alerts || [];
+  const staleWarnings = ['Dengue', 'Typhoid']
+    .map(d => summary?.baselines?.[d] || summary?.data_freshness?.[d])
+    .filter(info => info?.data_is_stale && info?.data_freshness_warning);
   const worst = riskAlerts.find(a => risk(a.Risk_Level) === 'critical') || riskAlerts[0];
   const visiblePatients = patients.filter(p => String(p.patient_code || '').toLowerCase().includes(search.toLowerCase()));
   const go = target => { setPage(target); setMenuOpen(false); setProfileMenuOpen(false); if (target === 'surveillance' && !summary) loadForecast(); };
@@ -259,6 +262,15 @@ export default function App() {
       </header>
 
       {error && <div className="error show">{error}</div>}
+      {staleWarnings.length > 0 && (page === 'dashboard' || page === 'surveillance') && (
+        <div className="stale-banner">
+          <div>
+            <strong>Stale Surveillance Data Notice:</strong>{' '}
+            {staleWarnings.map(w => w.data_freshness_warning).join(' | ')}
+          </div>
+          <button type="button" className="btn small" onClick={() => go('ingestion')}>Update via CSV / Sync →</button>
+        </div>
+      )}
 
       {page === 'dashboard' && <section className="page active">
         <div className="heading">

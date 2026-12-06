@@ -2602,4 +2602,18 @@
   color: var(--muted);
 }
 
+.stale-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #fff8eb;
+  border: 1px solid #f0d49a;
+  color: #855814;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 11px;
+  margin-bottom: 14px;
+}
+
 

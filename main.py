@@ -124,6 +124,9 @@ class MonthlyForecastItem(BaseModel):
 class ForecastResponse(BaseModel):
     disease: str
     forecast_months: int
+    last_observed_date: str
+    data_is_stale: bool
+    data_freshness_warning: Optional[str] = None
     baseline_statistics: Dict[str, Any]
     forecast_schedule: List[MonthlyForecastItem]
     active_alerts: List[MonthlyForecastItem]
@@ -529,6 +532,9 @@ def forecast_dengue(
         return {
             "disease": "Dengue",
             "forecast_months": months,
+            "last_observed_date": stats.get("last_observed_date", stats.get("last_date", "")),
+            "data_is_stale": bool(stats.get("data_is_stale", False)),
+            "data_freshness_warning": stats.get("data_freshness_warning"),
             "baseline_statistics": stats,
             "forecast_schedule": schedule,
             "active_alerts": alerts,
@@ -586,6 +592,9 @@ def forecast_typhoid(
         return {
             "disease": "Typhoid",
             "forecast_months": months,
+            "last_observed_date": stats.get("last_observed_date", stats.get("last_date", "")),
+            "data_is_stale": bool(stats.get("data_is_stale", False)),
+            "data_freshness_warning": stats.get("data_freshness_warning"),
             "baseline_statistics": stats,
             "forecast_schedule": schedule,
             "active_alerts": alerts,
@@ -617,9 +626,24 @@ def surveillance_summary(
         for a in summary["alerts"]:
             a["Date"] = str(a["Date"])[:10]
 
+        d_base = summary["baselines"].get("Dengue", {})
+        t_base = summary["baselines"].get("Typhoid", {})
+        freshness = {
+            "Dengue": {
+                "last_observed_date": d_base.get("last_observed_date"),
+                "data_is_stale": bool(d_base.get("data_is_stale", False)),
+                "data_freshness_warning": d_base.get("data_freshness_warning"),
+            },
+            "Typhoid": {
+                "last_observed_date": t_base.get("last_observed_date"),
+                "data_is_stale": bool(t_base.get("data_is_stale", False)),
+                "data_freshness_warning": t_base.get("data_freshness_warning"),
+            },
+        }
         return {
             "forecast_months": months,
             "baselines": summary["baselines"],
+            "data_freshness": freshness,
             "dengue": summary["dengue_forecast"],
             "typhoid": summary["typhoid_forecast"],
             "active_outbreak_alerts": summary["alerts"],

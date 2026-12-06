@@ -1,0 +1,398 @@
+{
+  "generated_at_utc": "2026-12-06T15:16:24.045404+00:00",
+  "dengue": {
+    "selected_model": "HW_Additive_Damped",
+    "transform": "none",
+    "months": 37,
+    "date_range": {
+      "start": "2023-06-01",
+      "end": "2026-06-01"
+    },
+    "note": "Trained on 37 monthly observations (~3.1 seasonal cycles); seasonal component estimate is weak due to limited multi-year history.",
+    "backtest": {
+      "HW_Additive": {
+        "folds_evaluated": 3,
+        "mean_mae": 1416.68,
+        "mean_rmse": 1755.32,
+        "mean_smape": 144.99,
+        "folds": [
+          {
+            "train_end": "2025-05-01",
+            "test_start": "2025-06-01",
+            "test_end": "2025-11-01",
+            "train_months": 24,
+            "test_months": 6,
+            "mae": 2495.25,
+            "rmse": 3042.08,
+            "smape": 173.1
+          },
+          {
+            "train_end": "2025-09-01",
+            "test_start": "2025-10-01",
+            "test_end": "2026-03-01",
+            "train_months": 28,
+            "test_months": 6,
+            "mae": 1021.22,
+            "rmse": 1347.63,
+            "smape": 117.98
+          },
+          {
+            "train_end": "2025-12-01",
+            "test_start": "2026-01-01",
+            "test_end": "2026-06-01",
+            "train_months": 31,
+            "test_months": 6,
+            "mae": 733.56,
+            "rmse": 876.25,
+            "smape": 143.88
+          }
+        ]
+      },
+      "HW_Additive_Damped": {
+        "folds_evaluated": 3,
+        "mean_mae": 1366.67,
+        "mean_rmse": 1695.99,
+        "mean_smape": 149.51,
+        "folds": [
+          {
+            "train_end": "2025-05-01",
+            "test_start": "2025-06-01",
+            "test_end": "2025-11-01",
+            "train_months": 24,
+            "test_months": 6,
+            "mae": 2259.74,
+            "rmse": 2773.79,
+            "smape": 160.37
+          },
+          {
+            "train_end": "2025-09-01",
+            "test_start": "2025-10-01",
+            "test_end": "2026-03-01",
+            "train_months": 28,
+            "test_months": 6,
+            "mae": 1088.67,
+            "rmse": 1382.78,
+            "smape": 130.76
+          },
+          {
+            "train_end": "2025-12-01",
+            "test_start": "2026-01-01",
+            "test_end": "2026-06-01",
+            "train_months": 31,
+            "test_months": 6,
+            "mae": 751.61,
+            "rmse": 931.41,
+            "smape": 157.41
+          }
+        ]
+      },
+      "HW_Multiplicative": {
+        "folds_evaluated": 3,
+        "mean_mae": 1426.47,
+        "mean_rmse": 1926.74,
+        "mean_smape": 80.16,
+        "folds": [
+          {
+            "train_end": "2025-05-01",
+            "test_start": "2025-06-01",
+            "test_end": "2025-11-01",
+            "train_months": 24,
+            "test_months": 6,
+            "mae": 2659.7,
+            "rmse": 3561.95,
+            "smape": 130.24
+          },
+          {
+            "train_end": "2025-09-01",
+            "test_start": "2025-10-01",
+            "test_end": "2026-03-01",
+            "train_months": 28,
+            "test_months": 6,
+            "mae": 1099.32,
+            "rmse": 1544.78,
+            "smape": 45.54
+          },
+          {
+            "train_end": "2025-12-01",
+            "test_start": "2026-01-01",
+            "test_end": "2026-06-01",
+            "train_months": 31,
+            "test_months": 6,
+            "mae": 520.39,
+            "rmse": 673.49,
+            "smape": 64.71
+          }
+        ]
+      },
+      "HW_Log1p_Additive": {
+        "folds_evaluated": 3,
+        "mean_mae": 1399.84,
+        "mean_rmse": 1862.12,
+        "mean_smape": 78.8,
+        "folds": [
+          {
+            "train_end": "2025-05-01",
+            "test_start": "2025-06-01",
+            "test_end": "2025-11-01",
+            "train_months": 24,
+            "test_months": 6,
+            "mae": 2614.58,
+            "rmse": 3514.23,
+            "smape": 124.38
+          },
+          {
+            "train_end": "2025-09-01",
+            "test_start": "2025-10-01",
+            "test_end": "2026-03-01",
+            "train_months": 28,
+            "test_months": 6,
+            "mae": 982.76,
+            "rmse": 1334.94,
+            "smape": 46.23
+          },
+          {
+            "train_end": "2025-12-01",
+            "test_start": "2026-01-01",
+            "test_end": "2026-06-01",
+            "train_months": 31,
+            "test_months": 6,
+            "mae": 602.19,
+            "rmse": 737.2,
+            "smape": 65.78
+          }
+        ]
+      },
+      "Baseline_Seasonal_Naive": {
+        "folds_evaluated": 3,
+        "mean_mae": 2922.17,
+        "mean_rmse": 3366.44,
+        "mean_smape": 98.98,
+        "folds": [
+          {
+            "train_end": "2025-05-01",
+            "test_start": "2025-06-01",
+            "test_end": "2025-11-01",
+            "train_months": 24,
+            "test_months": 6,
+            "mae": 4238.83,
+            "rmse": 4704.65,
+            "smape": 95.86
+          },
+          {
+            "train_end": "2025-09-01",
+            "test_start": "2025-10-01",
+            "test_end": "2026-03-01",
+            "train_months": 28,
+            "test_months": 6,
+            "mae": 3151.17,
+            "rmse": 3806.66,
+            "smape": 95.83
+          },
+          {
+            "train_end": "2025-12-01",
+            "test_start": "2026-01-01",
+            "test_end": "2026-06-01",
+            "train_months": 31,
+            "test_months": 6,
+            "mae": 1376.5,
+            "rmse": 1588.0,
+            "smape": 105.24
+          }
+        ]
+      },
+      "Baseline_Trailing_Mean_6M": {
+        "folds_evaluated": 3,
+        "mean_mae": 2151.39,
+        "mean_rmse": 2727.35,
+        "mean_smape": 92.41,
+        "folds": [
+          {
+            "train_end": "2025-05-01",
+            "test_start": "2025-06-01",
+            "test_end": "2025-11-01",
+            "train_months": 24,
+            "test_months": 6,
+            "mae": 2254.67,
+            "rmse": 2801.24,
+            "smape": 81.96
+          },
+          {
+            "train_end": "2025-09-01",
+            "test_start": "2025-10-01",
+            "test_end": "2026-03-01",
+            "train_months": 28,
+            "test_months": 6,
+            "mae": 2107.0,
+            "rmse": 3198.3,
+            "smape": 90.69
+          },
+          {
+            "train_end": "2025-12-01",
+            "test_start": "2026-01-01",
+            "test_end": "2026-06-01",
+            "train_months": 31,
+            "test_months": 6,
+            "mae": 2092.5,
+            "rmse": 2182.51,
+            "smape": 104.58
+          }
+        ]
+      }
+    }
+  },
+  "typhoid": {
+    "selected_model": "SARIMA(1, 0, 1)x(1, 0, 0, 12)",
+    "months": 58,
+    "date_range": {
+      "start": "2020-10-01",
+      "end": "2025-07-01"
+    },
+    "note": "Reported honestly alongside seasonal-naive and trailing-mean baselines.",
+    "backtest": {
+      "SARIMA_101_100_12": {
+        "folds_evaluated": 4,
+        "mean_mae": 12.59,
+        "mean_rmse": 15.06,
+        "mean_smape": 30.42,
+        "folds": [
+          {
+            "train_end": "2023-07-01",
+            "test_start": "2023-08-01",
+            "test_end": "2024-01-01",
+            "train_months": 34,
+            "test_months": 6,
+            "mae": 15.93,
+            "rmse": 20.42,
+            "smape": 31.83
+          },
+          {
+            "train_end": "2024-01-01",
+            "test_start": "2024-02-01",
+            "test_end": "2024-07-01",
+            "train_months": 40,
+            "test_months": 6,
+            "mae": 19.95,
+            "rmse": 22.72,
+            "smape": 48.24
+          },
+          {
+            "train_end": "2024-07-01",
+            "test_start": "2024-08-01",
+            "test_end": "2025-01-01",
+            "train_months": 46,
+            "test_months": 6,
+            "mae": 8.03,
+            "rmse": 9.75,
+            "smape": 23.13
+          },
+          {
+            "train_end": "2025-01-01",
+            "test_start": "2025-02-01",
+            "test_end": "2025-07-01",
+            "train_months": 52,
+            "test_months": 6,
+            "mae": 6.45,
+            "rmse": 7.34,
+            "smape": 18.47
+          }
+        ]
+      },
+      "Baseline_Seasonal_Naive": {
+        "folds_evaluated": 4,
+        "mean_mae": 18.42,
+        "mean_rmse": 21.09,
+        "mean_smape": 37.19,
+        "folds": [
+          {
+            "train_end": "2023-07-01",
+            "test_start": "2023-08-01",
+            "test_end": "2024-01-01",
+            "train_months": 34,
+            "test_months": 6,
+            "mae": 19.0,
+            "rmse": 21.61,
+            "smape": 34.24
+          },
+          {
+            "train_end": "2024-01-01",
+            "test_start": "2024-02-01",
+            "test_end": "2024-07-01",
+            "train_months": 40,
+            "test_months": 6,
+            "mae": 13.83,
+            "rmse": 16.47,
+            "smape": 25.42
+          },
+          {
+            "train_end": "2024-07-01",
+            "test_start": "2024-08-01",
+            "test_end": "2025-01-01",
+            "train_months": 46,
+            "test_months": 6,
+            "mae": 22.67,
+            "rmse": 24.95,
+            "smape": 47.14
+          },
+          {
+            "train_end": "2025-01-01",
+            "test_start": "2025-02-01",
+            "test_end": "2025-07-01",
+            "train_months": 52,
+            "test_months": 6,
+            "mae": 18.17,
+            "rmse": 21.35,
+            "smape": 41.94
+          }
+        ]
+      },
+      "Baseline_Trailing_Mean_6M": {
+        "folds_evaluated": 4,
+        "mean_mae": 11.53,
+        "mean_rmse": 13.92,
+        "mean_smape": 25.34,
+        "folds": [
+          {
+            "train_end": "2023-07-01",
+            "test_start": "2023-08-01",
+            "test_end": "2024-01-01",
+            "train_months": 34,
+            "test_months": 6,
+            "mae": 13.56,
+            "rmse": 18.43,
+            "smape": 25.32
+          },
+          {
+            "train_end": "2024-01-01",
+            "test_start": "2024-02-01",
+            "test_end": "2024-07-01",
+            "train_months": 40,
+            "test_months": 6,
+            "mae": 13.61,
+            "rmse": 15.13,
+            "smape": 26.2
+          },
+          {
+            "train_end": "2024-07-01",
+            "test_start": "2024-08-01",
+            "test_end": "2025-01-01",
+            "train_months": 46,
+            "test_months": 6,
+            "mae": 13.17,
+            "rmse": 15.14,
+            "smape": 32.18
+          },
+          {
+            "train_end": "2025-01-01",
+            "test_start": "2025-02-01",
+            "test_end": "2025-07-01",
+            "train_months": 52,
+            "test_months": 6,
+            "mae": 5.78,
+            "rmse": 6.96,
+            "smape": 17.68
+          }
+        ]
+      }
+    }
+  }
+}
