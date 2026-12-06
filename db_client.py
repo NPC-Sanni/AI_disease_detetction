@@ -1,9 +1,11 @@
 import os
+from pathlib import Path
 from typing import Optional, Dict, Any, List
 from dotenv import load_dotenv
 from supabase import create_client, Client
 
-load_dotenv()
+ENV_FILE = Path(__file__).resolve().parent / ".env"
+load_dotenv(dotenv_path=ENV_FILE)
 
 # Project Reference: tllwqxxnybzxcpkdpnaz
 DEFAULT_SUPABASE_URL = "https://tllwqxxnybzxcpkdpnaz.supabase.co"
@@ -20,7 +22,7 @@ def get_supabase_client() -> Client:
         if not SUPABASE_KEY:
             raise ValueError(
                 "Missing SUPABASE_SERVICE_KEY or SUPABASE_KEY. "
-                "Please add your project API key to D:\\NUML_FYP\\models\\.env"
+                f"Please add your project API key to {ENV_FILE}"
             )
         _client = create_client(SUPABASE_URL, SUPABASE_KEY)
     return _client

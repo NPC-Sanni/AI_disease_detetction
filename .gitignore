@@ -3,11 +3,12 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Environment
+# Environment & Test Cache
 .env
 venv/
 env/
 .ipynb_checkpoints/
+.pytest_cache/
 
 # Node / Frontend
 node_modules/
