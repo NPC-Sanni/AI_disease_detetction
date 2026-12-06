@@ -86,6 +86,24 @@ def test_api_endpoints_without_live_supabase(monkeypatch):
         assert regs["regions_with_data"] == 4
 
 
+def test_offline_supabase_graceful_fallback(monkeypatch):
+    def _raise(*args, **kwargs):
+        raise RuntimeError("401 Invalid API key")
+
+    monkeypatch.setattr(db_client, "get_recent_alerts", _raise)
+    monkeypatch.setattr(db_client, "get_supabase_client", _raise)
+
+    with TestClient(main.app) as client:
+        alerts_res = client.get("/api/v1/alerts?limit=10")
+        assert alerts_res.status_code == 200
+        assert alerts_res.json()["db_offline"] is True
+
+        patients_res = client.get("/api/v1/patients/recent?limit=10")
+        assert patients_res.status_code == 200
+        assert patients_res.json()["db_offline"] is True
+        assert patients_res.json()["patients"] == []
+
+
 def test_bearer_auth_flow(tmp_path, monkeypatch):
     import auth_service
     monkeypatch.setattr(auth_service, "AUTH_DB_FILE", tmp_path / "auth_users.json")

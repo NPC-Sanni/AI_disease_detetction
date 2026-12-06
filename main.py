@@ -839,17 +839,41 @@ def trigger_test_alert(payload: TestAlertRequest):
 
 @app.get("/api/v1/alerts", tags=["Cloud Database Integration"])
 def get_recent_alerts(limit: int = Query(10, ge=1, le=50, description="Number of recent alerts to retrieve")):
-    """Retrieves live outbreak alerts from Supabase."""
+    """Retrieves live outbreak alerts from Supabase, falling back to local alert logs when offline."""
     try:
         alerts = db_client.get_recent_alerts(limit=limit)
-        return {"count": len(alerts), "alerts": alerts}
+        return {"count": len(alerts), "alerts": alerts, "db_offline": False}
     except Exception as ex:
-        raise HTTPException(status_code=500, detail=f"Failed to fetch alerts from Supabase: {str(ex)}")
+        fallback_alerts = []
+        log_file = default_notifier.log_path
+        if log_file.exists():
+            import json
+            lines = [ln for ln in log_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            for ln in reversed(lines[-limit:]):
+                try:
+                    entry = json.loads(ln)
+                    fallback_alerts.append({
+                        "disease": entry.get("disease"),
+                        "region": entry.get("region"),
+                        "risk_level": entry.get("risk_level"),
+                        "z_score": entry.get("z_score"),
+                        "alert_message": entry.get("message"),
+                        "created_at": entry.get("timestamp_utc"),
+                        "forecast_month": entry.get("month"),
+                    })
+                except Exception:
+                    continue
+        return {
+            "count": len(fallback_alerts),
+            "alerts": fallback_alerts,
+            "db_offline": True,
+            "warning": f"Supabase unavailable ({type(ex).__name__}); verify SUPABASE_SERVICE_KEY in .env.",
+        }
 
 
 @app.get("/api/v1/patients/recent", tags=["Cloud Database Integration"])
 def get_recent_patient_intakes(limit: int = Query(10, ge=1, le=50, description="Number of recent intakes to retrieve")):
-    """Retrieves recent clinical patient consultations from Supabase."""
+    """Retrieves recent clinical patient consultations from Supabase, returning an empty list when offline."""
     try:
         client = db_client.get_supabase_client()
         res = (
@@ -859,9 +883,14 @@ def get_recent_patient_intakes(limit: int = Query(10, ge=1, le=50, description="
             .limit(limit)
             .execute()
         )
-        return {"count": len(res.data), "patients": res.data}
+        return {"count": len(res.data), "patients": res.data, "db_offline": False}
     except Exception as ex:
-        raise HTTPException(status_code=500, detail=f"Failed to fetch patients from Supabase: {str(ex)}")
+        return {
+            "count": 0,
+            "patients": [],
+            "db_offline": True,
+            "warning": f"Supabase unavailable ({type(ex).__name__}); verify SUPABASE_SERVICE_KEY in .env.",
+        }
 
 
 if __name__ == "__main__":
