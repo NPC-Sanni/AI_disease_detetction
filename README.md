@@ -1,168 +1,166 @@
-# AI-Based Infectious Disease Detection & Monitoring System
-**Final Year Project (FYP) - National University of Modern Languages (NUML)**
+# Syndromic Event Early Warning System
+**Final Year Project (FYP) — National University of Modern Languages (NUML)**
+
+An integrated public health surveillance and clinical triage-support system for **Dengue** and **Typhoid**, combining monthly time-series forecasting, multi-method outbreak anomaly detection, regional Pakistan surveillance mapping, and clinical triage classification.
 
 ---
 
-## 📌 Project Overview
-This project is an end-to-end Machine Learning system engineered for the surveillance, outbreak risk detection, and clinical diagnostic identification of infectious diseases—specifically focused on **Dengue** and **Typhoid**.
+## System Overview
 
-The system integrates three core analytical phases into a single unified pipeline:
-1. **Phase 1: Time-Series Forecasting**
-   - **Dengue**: Monthly case counts forecasted using **Holt-Winters Exponential Smoothing** (Additive Trend & 12-month Additive Seasonality).
-   - **Typhoid**: Monthly surveillance case counts forecasted using **SARIMA$(1, 1, 1) \times (1, 0, 1)_{12}$**.
-2. **Phase 2: Outbreak Risk & Anomaly Detection**
-   - Computes statistical $Z$-scores comparing forecasted and historical case volumes against baseline statistics ($\mu$, $\sigma$).
-   - Categorizes risk severity levels:
-     - $\text{Normal}: Z < 2.0$
-     - $\text{Alert}: 2.0 \le Z < 3.0$
-     - $\text{Critical Outbreak}: Z \ge 3.0$
-3. **Phase 3: Patient Clinical Disease Identification**
-   - A **Random Forest Classifier** (`RandomForestClassifier`, `class_weight="balanced"`, selected over Logistic Regression and Calibrated SVC on held-out balanced accuracy and Dengue recall).
-   - Evaluates readily available clinical intake features (`Age`, `Gender`, `Fever_Duration`, `Skin_Manifestation`) to rapidly distinguish between Dengue and Typhoid with probability estimates.
-4. **Unified System Pipeline (`pipeline.py`)**
-   - Connects community-level outbreak surveillance with individual patient intake to deliver context-aware clinical decision support.
+1. **Phase 1: Time-Series Forecasting (`forecasting/`)**
+   - **Dengue:** Monthly case projections using **Holt-Winters Exponential Smoothing** (`HW_Additive_Damped`, selected via 3-fold rolling-origin backtesting over additive, multiplicative, and log1p variants).
+   - **Typhoid:** Monthly surveillance case projections using **SARIMA(1,0,1)x(1,0,0,12)**.
+   - *(See [docs/PROPOSAL_ALIGNMENT.md](docs/PROPOSAL_ALIGNMENT.md) for why Prophet was replaced after underperforming in experiments.)*
+2. **Phase 2: Outbreak Anomaly & Risk Detection (`anomaly/risk_detector.py`)**
+   - Evaluates observations using classical Z-score, Iglewicz-Hoaglin **Modified Z-score** (`0.6745 * (x - median) / MAD`), in-sample forecaster residuals, and `sklearn` **IsolationForest** on `[value, mom_change, rolling_mean, rolling_std]`.
+   - Combined Risk Classification:
+     - **Critical:** `modified_z >= 3.5` OR (`IsolationForest` flags AND `z_score >= 2.0`)
+     - **Alert:** `z_score >= 2.0` OR `IsolationForest` flags OR `modified_z >= 2.0` OR `residual_z >= 2.0`
+     - **Normal:** otherwise
+3. **Phase 3: Clinical Patient Identification (`identification/identifier.py`)**
+   - A `RandomForestClassifier` (`n_estimators=200, max_depth=6, class_weight="balanced"`, selected over Logistic Regression and Calibrated SVC on validation-tuned metrics).
+   - Uses 4 intake features (`Age`, `Gender`, `Fever_Duration`, `Skin_Manifestation`) with a validation-selected threshold (`0.34`, targeting Dengue recall >= 0.90) to assist triage differentiation.
+4. **Unified Pipeline, API & Dashboard (`pipeline.py`, `main.py`, `frontend/`)**
+   - Connects forecasting, anomaly detection, batch CSV ingestion, OpenDengue/WHO synchronization, regional city surveillance, and Supabase cloud logging into a FastAPI REST API and React + Vite dashboard.
 
 ---
 
-## 📁 Project Structure
+## Project Structure
+
 ```text
-D:\NUML_FYP\models\
-│
-├── Datasets\                            # Raw & cleaned clinical and surveillance datasets
-│   ├── Dengue_Prophet_Cleaned.csv       # Dengue monthly time series (ds, y)
-│   ├── Typhoid_Surveillance_Clean.csv   # Typhoid surveillance case records (39.8k rows)
-│   ├── Dengue_Cleaned1.csv              # Dengue clinical patient records (416 samples)
-│   ├── typhoid_clean.csv                # Typhoid clinical patient records (31k samples)
-│   ├── Dengue_Cleaned.csv               # Dengue clinical subset
-│   └── dengue.csv.csv                   # Synthetic dengue records
-│
-├── saved_models\                        # Production serialized model artifacts (.pkl)
+models/
+├── .github/workflows/ci.yml              # Automated pytest + frontend build CI
+├── anomaly/
+│   ├── __init__.py
+│   └── risk_detector.py                  # Z-score, Modified-Z, Residual & IsolationForest detector
+├── Datasets/
+│   ├── Dengue_Prophet_Cleaned.csv        # Dengue monthly time series (37 months: 2023-06 to 2026-06)
+│   ├── Typhoid_Surveillance_Clean.csv    # Typhoid surveillance records (39,834 rows; 4 cities)
+│   ├── Dengue_Cleaned1.csv               # Dengue clinical records (416 samples)
+│   ├── typhoid_clean.csv                 # Typhoid clinical records (31,087 rows; 9,386 confirmed)
+│   ├── Dengue_Cleaned.csv                # Dengue clinical subset
+│   └── dengue.csv.csv                    # Raw dengue records
+├── dengue/
+│   ├── Dengue_forecast.ipynb
+│   └── dengue_holt_winters_monthly.pkl
+├── docs/
+│   └── PROPOSAL_ALIGNMENT.md             # Proposal status matrix, rationale, and Mermaid diagram
+├── forecasting/
+│   ├── __init__.py
+│   ├── dengue_forecaster.py              # Holt-Winters wrapper & freshness checks
+│   └── typhoid_forecaster.py             # SARIMA wrapper & freshness checks
+├── frontend/                             # React + Vite web dashboard (pinned dependencies)
+│   ├── index.html
+│   ├── package.json
+│   ├── styles.css
+│   └── src/
+│       ├── App.jsx
+│       ├── DataIngestion.jsx             # Batch CSV evaluation & OpenDengue/WHO sync
+│       ├── DiseaseMap.jsx                # City surveillance map + optional ?demo=true toggle
+│       ├── Login.jsx
+│       ├── Profile.jsx
+│       └── main.jsx
+├── identification/
+│   ├── __init__.py
+│   ├── identifier.py                     # RandomForest inference & threshold consistency
+│   ├── identification_v1.ipynb
+│   └── disease_identification_rf.pkl
+├── saved_models/
 │   ├── dengue_holt_winters_monthly.pkl
 │   ├── typhoid_sarima_monthly.pkl
-│   └── disease_identification_rf.pkl
-│
-├── forecasting\                         # Phase 1: Forecasting modules
-│   ├── __init__.py
-│   ├── dengue_forecaster.py             # Holt-Winters forecaster class
-│   └── typhoid_forecaster.py            # SARIMAX forecaster class
-│
-├── anomaly\                             # Phase 2: Anomaly & Risk detection
-│   ├── __init__.py
-│   └── detector.py                      # RiskDetector (Z-score calculation & alerts)
-│
-├── identification\                      # Phase 3: Clinical patient identification
-│   ├── __init__.py
-│   ├── identifier.py                    # DiseaseIdentifier (Random Forest inference & probability)
-│   └── disease_identification_rf.pkl    # Local artifact copy
-│
-├── training\                            # Standalone, repeatable model training scripts
-│   ├── __init__.py
-│   ├── train_dengue_forecast.py         # Trains & evaluates Dengue Holt-Winters
-│   ├── train_typhoid_forecast.py        # Aggregates & fits Typhoid SARIMAX
-│   └── train_identification.py          # Preprocesses clinical data & trains Random Forest
-│
-├── config.py                            # Central paths, feature lists, and Z-score thresholds
-├── pipeline.py                          # Integrated end-to-end system demo
-├── interactive_cli.py                   # Interactive terminal menu for testing & demo
-└── requirements.txt                     # Project dependencies
+│   ├── disease_identification_rf.pkl
+│   ├── evaluation_report.json            # Rolling-origin forecasting backtest metrics
+│   ├── identification_evaluation.json    # Classifier comparison, 5-fold CV & ablations
+│   └── opendengue_pakistan_cache.json    # Offline cache for OpenDengue Pakistan feed
+├── scripts/
+│   └── tasks.ps1                         # PowerShell task runner (train-all, test, run-api, run-frontend)
+├── tests/                                # Pytest unit and API integration tests
+├── training/
+│   ├── forecast_evaluation.py            # Shared rolling backtest & sMAPE utilities
+│   ├── train_dengue_forecast.py
+│   ├── train_typhoid_forecast.py
+│   └── train_identification.py
+├── typhoid/
+│   ├── tyhpoid_forecast.ipynb
+│   └── typhoid_sarima_monthly.pkl
+├── auth_service.py                       # Scrypt password hashing & bearer session store
+├── config.py                             # Central paths & anomaly thresholds
+├── db_client.py                          # Supabase PostgreSQL client
+├── ingestion_service.py                  # Batch CSV evaluation & OpenDengue/WHO sync
+├── interactive_cli.py                    # Terminal menu runner
+├── main.py                               # FastAPI REST server
+├── Makefile                              # train-all, test, run-api, run-frontend targets
+├── pipeline.py                           # Integrated 3-phase pipeline
+├── pytest.ini
+├── regional_service.py                   # Real city-level surveillance computation
+├── requirements.txt                      # Pinned production dependencies (Python 3.11.9)
+├── requirements-dev.txt                  # Dev/test dependencies (pytest, httpx)
+├── seed_database.py
+├── test_pipeline.py
+└── test_supabase_connection.py
 ```
 
 ---
 
-## ⚙️ Installation & Setup
+## Setup & Execution
 
-### 1. Requirements
-Ensure Python 3.10+ is installed. Install all required dependencies:
+### 1. Environment & Dependencies (Python 3.11.9)
 ```bash
-cd D:\NUML_FYP\models
 pip install -r requirements.txt
+# For testing:
+pip install -r requirements-dev.txt
+```
+Copy `.env.example` to `.env` and set `SUPABASE_SERVICE_KEY` (and optional `ENABLE_DEMO_USERS`, `ALLOWED_ORIGINS`).
+
+### 2. Run Tests & Pipeline
+```bash
+pytest -v
+python test_pipeline.py
 ```
 
----
-
-## 🚀 How to Run the System
-
-### Option 1: Run the Unified End-to-End Pipeline
-Executes a complete surveillance scan (6-month forecast + risk detection for Dengue & Typhoid) and simulates clinical patient intake scenarios:
+### 3. Launch REST API & Web Dashboard
 ```bash
-python pipeline.py
-```
-
-### Option 2: Run the Interactive CLI
-Launch an interactive menu to test custom patient symptoms, view custom forecast horizons, or retrain models:
-```bash
-python interactive_cli.py
-```
-
-**Interactive Menu Options:**
-- `[1]` Dengue 6-Month Forecast & Outbreak Risk Assessment
-- `[2]` Typhoid 6-Month Forecast & Outbreak Risk Assessment
-- `[3]` Clinical Patient Diagnosis (Interactive Intake: enter age, gender, fever days, rash)
-- `[4]` Run Full System End-to-End Demo
-- `[5]` Retrain Models from Datasets
-- `[0]` Exit
-
----
-
-### Option 3: Launch the REST API Server (FastAPI + Swagger UI)
-Start the REST API server to serve model inferences over HTTP with interactive Swagger documentation:
-```bash
+# Terminal 1: FastAPI backend (http://127.0.0.1:8000, docs at /docs)
 python main.py
-# Or with uvicorn directly:
-uvicorn main:app --reload --port 8000
-```
-* **API Root**: `http://127.0.0.1:8000/`
-* **Interactive Swagger UI**: `http://127.0.0.1:8000/docs`
-* **ReDoc Documentation**: `http://127.0.0.1:8000/redoc`
 
-**Available Endpoints:**
-- `GET  /api/v1/health` - Operational health status of models and Supabase.
-- `POST /api/v1/patient/screen` - Clinical screening (Age, Gender, Fever days, Rash) -> Diagnosis & Outbreak context.
-- `GET  /api/v1/forecast/dengue` - 6-month Holt-Winters projections with Z-score outbreak classification.
-- `GET  /api/v1/forecast/typhoid` - 6-month SARIMA projections with Z-score outbreak classification.
-- `GET  /api/v1/surveillance/summary` - Dual-disease community surveillance scan.
-- `GET  /api/v1/alerts` - Live outbreak warning alarms from Supabase.
-- `GET  /api/v1/patients/recent` - Recent clinical intake records from Supabase.
-
----
-
-### Option 4: Launch the PulseWatch Web Dashboard (React + Vite)
-Start the modern clinical and surveillance dashboard interface:
-```bash
+# Terminal 2: React + Vite frontend (http://localhost:5173/)
 cd frontend
+npm install
 npm run dev
 ```
-* **Frontend Web App**: `http://localhost:5173/`
-* Make sure the FastAPI backend (`python main.py`) is running on port 8000 so the dashboard can fetch live forecasts, patient records, and submit clinical intakes.
+
+**Core API Endpoints:**
+- `GET  /api/v1/health` — Model readiness and Supabase connectivity.
+- `GET  /api/v1/model/info` — Held-out metrics, model comparison, CV/ablation results, and forecast backtests.
+- `POST /api/v1/patient/screen` — Clinical triage screening (`age`, `gender`, `fever_duration_days`, `skin_manifestation`).
+- `GET  /api/v1/forecast/dengue` & `GET /api/v1/forecast/typhoid` — Monthly projections with `last_observed_date`, `data_is_stale`, and `data_freshness_warning`.
+- `GET  /api/v1/surveillance/summary` — Combined dual-disease forecast summary.
+- `GET  /api/v1/surveillance/regions` — City-level metrics computed from real data (`?demo=true` for simulated demo view).
+- `POST /api/v1/ingest/csv` & `GET /api/v1/ingest/sample-templates` — Batch CSV evaluation and templates.
+- `POST /api/v1/sync/opendengue` & `POST /api/v1/surveillance/reset` — External OpenDengue/WHO Dengue sync and baseline reset.
+- `POST /api/v1/auth/login`, `/register`, `GET /auth/me`, `POST /auth/logout`, `PUT /auth/profile` — Authentication using `Authorization: Bearer <token>`.
 
 ---
 
-## 🏋️‍♂️ Training Individual Models
+## Training & Verified Benchmarks
 
-All models can be retrained independently at any time. Generated weights are automatically saved to `saved_models/`:
+### 1. Dengue Forecaster (`python training/train_dengue_forecast.py`)
+3-fold expanding-window rolling-origin backtest on `37` months (`Datasets/Dengue_Prophet_Cleaned.csv`):
+- **HW_Additive_Damped (selected):** MAE `1366.67`, RMSE `1695.99`, sMAPE `149.51%`
+- **HW_Log1p_Additive:** MAE `1399.84`, RMSE `1862.12`, sMAPE `78.80%`
+- **HW_Additive:** MAE `1416.68`, RMSE `1755.32`, sMAPE `144.99%`
+- **HW_Multiplicative:** MAE `1426.47`, RMSE `1926.74`, sMAPE `80.16%`
+- **Baseline_Trailing_Mean_6M:** MAE `2151.39`, RMSE `2727.35`, sMAPE `92.41%`
+- **Baseline_Seasonal_Naive:** MAE `2922.17`, RMSE `3366.44`, sMAPE `98.98%`
 
-### 1. Train Dengue Forecaster (Holt-Winters)
-```bash
-python training/train_dengue_forecast.py
-```
-- Fits an additive Holt-Winters model with 12-month seasonal periods on `Datasets/Dengue_Prophet_Cleaned.csv`.
-- Outputs 6-month projected case counts.
+### 2. Typhoid Forecaster (`python training/train_typhoid_forecast.py`)
+4-fold expanding-window rolling-origin backtest on `58` monthly counts (`2,720` confirmed cases in `Datasets/Typhoid_Surveillance_Clean.csv`):
+- **SARIMA(1,0,1)x(1,0,0,12):** MAE `12.59`, RMSE `15.06`, sMAPE `30.42%`
+- **Baseline_Trailing_Mean_6M:** MAE `11.53`, RMSE `13.92`, sMAPE `25.34%`
+- **Baseline_Seasonal_Naive:** MAE `18.42`, RMSE `21.09`, sMAPE `37.19%`
 
-### 2. Train Typhoid Forecaster (SARIMA)
-```bash
-python training/train_typhoid_forecast.py
-```
-- Aggregates confirmed cases from `Datasets/Typhoid_Surveillance_Clean.csv` into continuous monthly frequencies.
-- Fits a $\text{SARIMAX}(1, 1, 1) \times (1, 0, 1)_{12}$ model and saves the fitted result.
-
-### 3. Train Disease Identifier (Random Forest Classifier)
-```bash
-python training/train_identification.py
-```
-- Combines clinical records from `Dengue_Cleaned1.csv` and confirmed cases from `typhoid_clean.csv`.
-- Imputes missing numerical values using median strategy.
-- Uses `ColumnTransformer` with `StandardScaler` on numerical features and `OneHotEncoder` on categorical features (`Gender`).
-- Compares Logistic Regression, `RandomForestClassifier`, and `CalibratedClassifierCV(SVC)` using a Train/Validation/Test split (`64%/16%/20%`); threshold `0.34` is chosen on the validation split (`Dengue recall >= 0.90` maximizing F2), selecting `RandomForestClassifier` (`n_estimators=200, max_depth=6, class_weight="balanced"`).
+### 3. Clinical Disease Identifier (`python training/train_identification.py`)
+Compares Logistic Regression, `RandomForestClassifier`, and `CalibratedClassifierCV(SVC)` using a Train/Validation/Test split (`64%/16%/20%`); threshold `0.34` is chosen on the validation split (`Dengue recall >= 0.90` maximizing F2), selecting `RandomForestClassifier` (`n_estimators=200, max_depth=6, class_weight="balanced"`).
 - Held-out test metrics (scikit-learn `1.9.0`, validation-selected threshold `0.34`): **76.29% Accuracy**, **84.74% Balanced Accuracy**, **0.5552 Macro F1**, **0.9213 ROC-AUC**, **0.3080 PR-AUC**, **93.98% Dengue Recall**, **14.50% Dengue Precision**.
 - Stratified 5-Fold CV (`mean ± std`): **82.52% ± 1.77% Balanced Accuracy**, **0.9059 ± 0.0102 ROC-AUC**, **92.06% ± 2.61% Dengue Recall**, **13.42% ± 1.93% Dengue Precision**.
 - Baselines on the same split: Majority class (`BalAcc=0.5000`); `Fever_Duration > 7 -> Typhoid` rule (`BalAcc=0.8070`, `Dengue Rec=0.9639`, `Prec=0.1085`).
@@ -172,29 +170,7 @@ python training/train_identification.py
 
 ## Limitations & Clinical Disclaimer
 - **Triage-Support Prototype Only:** This system is a research/triage-support prototype and **not a certified medical diagnostic device**. Every screening output must be confirmed by a qualified clinician and laboratory testing (NS1/IgM/PCR for Dengue; blood culture for Typhoid).
-- **Non-Pakistani Training Cohorts:** `Dengue_Cleaned1.csv` contains 416 hospital records (2010–2019, largely travel-associated cases from Guangdong/Southeast Asia, ~70% male), while `typhoid_clean.csv` (9,386 confirmed after filtering, ~50/50 sex) originates from a separate source. They are not local Pakistani hospital cohorts.
+- **Non-Pakistani Multi-Source Clinical Cohorts:** `Dengue_Cleaned1.csv` contains 416 hospital records (2010–2019, largely travel-associated cases from Guangdong/Southeast Asia, ~70% male), while `typhoid_clean.csv` (9,386 confirmed after filtering, ~50/50 sex) originates from a separate source. They are not local Pakistani hospital cohorts.
 - **Cross-Dataset Confound & Sample Size:** Because the two classes originate from separate datasets and Dengue positives number only 416 (vs. 9,386 Typhoid), demographic features such as `Age` carry cohort-level differences (removing `Age` and `Gender` drops hold-out balanced accuracy from `84.74%` to `78.06%`, permutation importance of `Age` = `+0.1891`).
 - **Low Positive Predictive Value under Class Imbalance:** With a 22.6:1 class imbalance (`416` Dengue vs `9,386` Typhoid), prioritizing `>= 90%` Dengue screening recall yields `14.50%` Dengue precision (`460` false positives on `1,878` Typhoid test cases).
-
----
-
-## 🔬 Methodology & Architecture
-
-### Phase 1: Time Series Forecasting
-- **Dengue**: Holt-Winters exponential smoothing accounts for recurring monsoon seasonal spikes with additive seasonal component:
-  $$\hat{y}_{t+h|t} = \ell_t + h b_t + s_{t+h-m(k+1)}$$
-- **Typhoid**: Seasonal Autoregressive Integrated Moving Average (SARIMA):
-  $$\Phi_P(B^s)\phi_p(B)(1-B)^d(1-B^s)^D y_t = \Theta_Q(B^s)\theta_q(B)\epsilon_t$$
-
-### Phase 2: Anomaly & Outbreak Risk Assessment
-- Baseline statistics ($\mu_{\text{baseline}}, \sigma_{\text{baseline}}$) are established from historical surveillance data.
-- Forecasted or observed case numbers ($y_t$) are evaluated via standard score:
-  $$Z_t = \frac{y_t - \mu_{\text{baseline}}}{\sigma_{\text{baseline}}}$$
-- Outbreak alarms trigger automatically when $Z \ge 2.0$.
-
-### Phase 3: Patient Clinical Disease Identification
-- Clinical intake focuses on key differentiating indicators:
-  - **Fever Duration**: Dengue presents acutely (typically 2–7 days), while Typhoid presents with progressive, step-ladder prolonged fever (>7–14 days).
-  - **Skin Manifestations (Rash)**: Prominent in Dengue; less frequent or distinct (rose spots) in Typhoid.
-  - **Demographics**: Patient Age and Gender.
-- Calibrated class probabilities provide doctors with reliable uncertainty estimates alongside the primary diagnosis.
+- **Limited Historical Horizon & Staleness:** Dengue has `37` monthly observations (~3.1 cycles, weak seasonal estimate), and Typhoid surveillance ends `2025-07-01`; the API and frontend display freshness warnings when data age exceeds 3 months.
