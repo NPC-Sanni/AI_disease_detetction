@@ -1,49 +1,5 @@
 import React, { useState } from 'react';
 
-// Pre-configured official demo clinical credentials for rapid evaluation
-const DEMO_ACCOUNTS = [
-  {
-    name: 'Dr. Ayesha Khan',
-    role: 'Chief Epidemiologist',
-    institution: 'Pakistan Institute of Medical Sciences (PIMS)',
-    email: 'ayesha.khan@numl.edu.pk',
-    password: 'epi2026!',
-    badge: 'Senior Epidemiologist',
-    icon: '👩‍⚕️',
-    color: '#1d7862'
-  },
-  {
-    name: 'Dr. Bilal Ahmed',
-    role: 'Infectious Disease Specialist',
-    institution: 'Holy Family Hospital (RWP)',
-    email: 'bilal.ahmed@numl.edu.pk',
-    password: 'doctor2026!',
-    badge: 'Consultant Physician',
-    icon: '👨‍⚕️',
-    color: '#2d6a9f'
-  },
-  {
-    name: 'Surveillance Admin',
-    role: 'System Administrator',
-    institution: 'National Command & Operations Center',
-    email: 'admin@pulsewatch.org',
-    password: 'admin2026!',
-    badge: 'Super Admin',
-    icon: '🛡️',
-    color: '#c28736'
-  },
-  {
-    name: 'Sanni',
-    role: 'System Administrator',
-    institution: 'National Command & Operations Center',
-    email: 'sanni@gmail.com',
-    password: 'Sanni123',
-    badge: 'Super Admin',
-    icon: '🛡️',
-    color: '#c28736'
-  }
-];
-
 export default function Login({ apiBase, onLoginSuccess }) {
   const [mode, setMode] = useState('login'); // 'login' or 'register'
   const [emailOrUser, setEmailOrUser] = useState('');
@@ -60,14 +16,13 @@ export default function Login({ apiBase, onLoginSuccess }) {
   const [regRole, setRegRole] = useState('Chief Epidemiologist');
   const [regCenter, setRegCenter] = useState('Pakistan Institute of Medical Sciences (PIMS)');
 
-  // Process Login
+  // Process Login strictly via FastAPI backend (no client-side credential checks)
   const handleLogin = async (e) => {
     e?.preventDefault();
     setError('');
     setLoading(true);
 
     try {
-      // 1. Attempt API authentication with FastAPI backend
       const res = await fetch(`${apiBase}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -80,90 +35,19 @@ export default function Login({ apiBase, onLoginSuccess }) {
 
       const data = await res.json().catch(() => ({}));
 
-      if (res.ok && data.success && data.user) {
-        // Successful backend authentication
-        onLoginSuccess(data.user, data.token);
-        return;
+      if (!res.ok || !data.success || !data.user) {
+        throw new Error(data.detail || `Authentication failed (${res.status}).`);
       }
 
-      // If backend returned explicit 401
-      if (res.status === 401 || (data.detail && !res.ok)) {
-        throw new Error(data.detail || 'Invalid institutional email or password.');
-      }
-
-      // Fallback: If backend is offline or unreachable, authenticate against built-in demo credentials
-      fallbackClientAuth();
+      onLoginSuccess(data.user, data.token);
     } catch (err) {
-      // If network failed (e.g. backend not running yet or connection refused), fallback to client-side evaluation
-      if (err.message && !err.message.includes('Invalid institutional email')) {
-        fallbackClientAuth();
-      } else {
-        setError(err.message || 'Authentication failed. Please verify credentials.');
-      }
+      setError(err.message || 'Unable to reach authentication server.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Reliable client-side validator fallback for demonstration continuity
-  const fallbackClientAuth = () => {
-    const cleanEmail = emailOrUser.trim().toLowerCase();
-    const cleanPw = password.trim();
-
-    // Check matched demo account
-    const matched = DEMO_ACCOUNTS.find(
-      (a) =>
-        a.email.toLowerCase() === cleanEmail ||
-        a.email.split('@')[0].toLowerCase() === cleanEmail ||
-        a.name.toLowerCase().includes(cleanEmail)
-    );
-
-    if (matched) {
-      if (
-        matched.password === cleanPw ||
-        cleanPw === 'doctor123' ||
-        cleanPw === 'admin123' ||
-        cleanPw === 'demo123' ||
-        cleanPw === 'password123'
-      ) {
-        const userObj = {
-          id: `usr_${Date.now()}`,
-          name: matched.name,
-          email: matched.email,
-          role: matched.role,
-          institution: matched.institution,
-          badge: matched.badge,
-          avatarInitials: matched.name.split(' ').map(n => n[0]).join('').slice(0, 2)
-        };
-        const token = `pw_client_${Date.now()}`;
-        onLoginSuccess(userObj, token);
-        return;
-      }
-      setError('Invalid password for this account. Try "epi2026!" or "doctor123".');
-      return;
-    }
-
-    // Flexible fallback: Allow custom doctor login if valid email & password >= 4 chars
-    if (cleanEmail.includes('@') && cleanPw.length >= 4) {
-      const namePart = cleanEmail.split('@')[0].replace('.', ' ').toUpperCase();
-      const userObj = {
-        id: `usr_${Date.now()}`,
-        name: `Dr. ${namePart}`,
-        email: emailOrUser,
-        role: 'Public Health Officer',
-        institution: 'National Disease Surveillance Network',
-        badge: 'Health Officer',
-        avatarInitials: namePart.slice(0, 2)
-      };
-      const token = `pw_client_${Date.now()}`;
-      onLoginSuccess(userObj, token);
-      return;
-    }
-
-    setError('Account not recognized. Please click one of the pre-authorized Demo Doctors below.');
-  };
-
-  // Process Registration
+  // Process Registration strictly via FastAPI backend
   const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
@@ -195,26 +79,11 @@ export default function Login({ apiBase, onLoginSuccess }) {
 
       const data = await res.json().catch(() => ({}));
 
-      if (res.ok && data.success && data.user) {
-        onLoginSuccess(data.user, data.token);
-        return;
+      if (!res.ok || !data.success || !data.user) {
+        throw new Error(data.detail || `Registration failed (${res.status}).`);
       }
 
-      if (data.detail) {
-        throw new Error(data.detail);
-      }
-
-      // Fallback local registration if API server is not running
-      const userObj = {
-        id: `usr_${Date.now()}`,
-        name: regName.trim(),
-        email: regEmail.trim(),
-        role: regRole,
-        institution: regCenter,
-        badge: 'Clinical Staff',
-        avatarInitials: regName.split(' ').map(n => n[0]).join('').slice(0, 2)
-      };
-      onLoginSuccess(userObj, `pw_client_${Date.now()}`);
+      onLoginSuccess(data.user, data.token);
     } catch (err) {
       setError(err.message || 'Registration failed. Please try again.');
     } finally {

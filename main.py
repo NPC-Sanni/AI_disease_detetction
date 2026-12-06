@@ -9,12 +9,13 @@ Exposes RESTful endpoints for:
   - Cloud Database: Supabase Integration (Patient Logs, Surveillance Records, Alerts)
 """
 
+import os
 import sys
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Literal
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query, Path as UrlPath, status
+from fastapi import FastAPI, Header, HTTPException, Query, Path as UrlPath, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -71,10 +72,13 @@ This REST API serves three analytical phases:
     redoc_url="/redoc"
 )
 
-# Enable CORS for web and mobile frontends
+# Enable CORS restricted to configured frontend origins
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -293,28 +297,39 @@ def register(payload: RegisterRequest):
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Registration failed: {str(ex)}")
 
 
+def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
+    if not authorization:
+        return None
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
+        return parts[1].strip()
+    return None
+
+
 @app.get("/api/v1/auth/me", tags=["Authentication & Access Control"])
-def get_current_user(token: Optional[str] = Query(None, description="Session bearer token")):
+def get_current_user(authorization: Optional[str] = Header(None, description="Authorization: Bearer <token>")):
     """
     ### Verify Active Session
-    Validates token and returns current personnel profile.
+    Validates Bearer token from the Authorization header and returns current personnel profile.
     """
+    token = _extract_bearer_token(authorization)
     if not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authentication token.")
-    
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing Bearer authentication token.")
+
     user_profile = auth_service.verify_session(token)
     if not user_profile:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired or invalid.")
-    
+
     return {"authenticated": True, "user": user_profile}
 
 
 @app.post("/api/v1/auth/logout", tags=["Authentication & Access Control"])
-def logout(token: Optional[str] = Query(None, description="Session bearer token")):
+def logout(authorization: Optional[str] = Header(None, description="Authorization: Bearer <token>")):
     """
     ### Terminal Logout
-    Invalidates current active personnel session.
+    Invalidates current active personnel session via Authorization Bearer header.
     """
+    token = _extract_bearer_token(authorization)
     if token:
         auth_service.invalidate_session(token)
     return {"success": True, "message": "Successfully logged out from terminal session."}
@@ -323,31 +338,31 @@ def logout(token: Optional[str] = Query(None, description="Session bearer token"
 @app.put("/api/v1/auth/profile", tags=["Authentication & Access Control"])
 def update_profile(
     payload: ProfileUpdateRequest,
-    token: Optional[str] = Query(None, description="Session bearer token"),
-    email: Optional[str] = Query(None, description="User email identifier")
+    authorization: Optional[str] = Header(None, description="Authorization: Bearer <token>")
 ):
     """
     ### Update Clinical Personnel Profile
-    Modifies display name, medical role, affiliated health center, department, phone, or password.
+    Modifies display name, medical role, affiliated health center, department, phone, or password
+    for the authenticated Bearer session user.
     """
-    user_id_or_email = email
-    if token:
-        sess_user = auth_service.verify_session(token)
-        if sess_user:
-            user_id_or_email = sess_user.get("email")
+    token = _extract_bearer_token(authorization)
+    sess_user = auth_service.verify_session(token) if token else None
+    if not sess_user or not sess_user.get("email"):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Valid Bearer authentication token required.")
 
-    if not user_id_or_email:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Valid session token or user email required.")
+    try:
+        updated_user = auth_service.update_user_profile(
+            user_id_or_email=sess_user["email"],
+            name=payload.name,
+            role=payload.role,
+            institution=payload.institution,
+            phone=payload.phone,
+            department=payload.department,
+            new_password=payload.password
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(ve))
 
-    updated_user = auth_service.update_user_profile(
-        user_id_or_email=user_id_or_email,
-        name=payload.name,
-        role=payload.role,
-        institution=payload.institution,
-        phone=payload.phone,
-        department=payload.department,
-        new_password=payload.password
-    )
     return {
         "success": True,
         "user": updated_user,

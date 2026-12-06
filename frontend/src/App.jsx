@@ -85,7 +85,10 @@ export default function App() {
   const handleLogout = () => {
     const token = localStorage.getItem('pulsewatch_token');
     if (token) {
-      fetch(`${API}/api/v1/auth/logout?token=${encodeURIComponent(token)}`, { method: 'POST' }).catch(() => { });
+      fetch(`${API}/api/v1/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      }).catch(() => { });
     }
     setUser(null);
     setProfileMenuOpen(false);

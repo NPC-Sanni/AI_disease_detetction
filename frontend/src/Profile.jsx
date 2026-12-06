@@ -73,57 +73,33 @@ export default function Profile({ user, apiBase, onProfileUpdated, say }) {
         payload.password = password.trim();
       }
 
-      // Call FastAPI backend PUT endpoint
-      const res = await fetch(`${apiBase}/api/v1/auth/profile?token=${encodeURIComponent(token)}&email=${encodeURIComponent(user?.email || '')}`, {
+      // Call FastAPI backend PUT endpoint with Authorization Bearer header
+      const res = await fetch(`${apiBase}/api/v1/auth/profile`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
         body: JSON.stringify(payload)
       });
 
       const data = await res.json().catch(() => ({}));
 
-      if (res.ok && data.success && data.user) {
-        const updated = {
-          ...user,
-          ...data.user,
-          avatarInitials: liveInitials
-        };
-        onProfileUpdated(updated);
-        setPassword('');
-        setSavedSuccess(true);
-        say('Profile details updated successfully');
-        return;
+      if (!res.ok || !data.success || !data.user) {
+        throw new Error(data.detail || `Profile update failed (${res.status}). Please sign in again.`);
       }
 
-      // Fallback update if API is unreachable or returns non-ok
-      const localUpdated = {
+      const updated = {
         ...user,
-        name: name.trim(),
-        role: role.trim(),
-        institution: institution.trim(),
-        department: department.trim(),
-        phone: phone.trim(),
+        ...data.user,
         avatarInitials: liveInitials
       };
-      onProfileUpdated(localUpdated);
+      onProfileUpdated(updated);
       setPassword('');
       setSavedSuccess(true);
-      say('Profile saved to local session');
+      say('Profile details updated successfully');
     } catch (err) {
-      // Graceful fallback to client session update
-      const localUpdated = {
-        ...user,
-        name: name.trim(),
-        role: role.trim(),
-        institution: institution.trim(),
-        department: department.trim(),
-        phone: phone.trim(),
-        avatarInitials: liveInitials
-      };
-      onProfileUpdated(localUpdated);
-      setPassword('');
-      setSavedSuccess(true);
-      say('Profile saved to local session');
+      setError(err.message || 'Unable to update profile on server.');
     } finally {
       setSaving(false);
     }
