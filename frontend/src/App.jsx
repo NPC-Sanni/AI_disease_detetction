@@ -51,6 +51,7 @@ export default function App() {
   });
   const [page, setPage] = useState('dashboard');
   const [summary, setSummary] = useState(null);
+  const [regionsData, setRegionsData] = useState([]);
   const [patients, setPatients] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [health, setHealth] = useState(null);
@@ -101,13 +102,15 @@ export default function App() {
       request('/api/v1/health'),
       request('/api/v1/surveillance/summary?months=6'),
       request('/api/v1/patients/recent?limit=50'),
-      request('/api/v1/alerts?limit=50')
+      request('/api/v1/alerts?limit=50'),
+      request('/api/v1/surveillance/regions')
     ]);
     const errors = [];
     if (results[0].status === 'fulfilled') setHealth(results[0].value); else errors.push('API health check failed');
     if (results[1].status === 'fulfilled') setSummary(results[1].value); else errors.push('Forecast unavailable');
     if (results[2].status === 'fulfilled') setPatients(results[2].value.patients || []); else errors.push('Patient records unavailable');
     if (results[3].status === 'fulfilled') setAlerts(results[3].value.alerts || []); else errors.push('Database alerts unavailable');
+    if (results[4].status === 'fulfilled') setRegionsData((results[4].value.regions || []).filter(r => r.has_data));
     if (errors.length) setError(`${errors.join(' · ')}. Check that the API is running at ${API}.`);
   }, []);
 
@@ -296,41 +299,26 @@ export default function App() {
         <div className="card dashboard-map-preview-card">
           <div className="preview-head">
             <div>
-              <h2>National Geospatial Outbreak & Endemicity Map</h2>
-              <p>Live district-level transmission vectors across Pakistan · Rawalpindi Dengue Epicenter & Karachi Typhoid XDR Hotspot</p>
+              <h2>National Geospatial Outbreak & Surveillance Map</h2>
+              <p>City-level surveillance computed from verified Typhoid dataset ({regionsData.length} cities with regional records)</p>
             </div>
             <button className="btn small" onClick={() => go('map')}>Open Interactive Map →</button>
           </div>
           <div className="preview-content">
             <div className="preview-hotspots-list">
-              <div className="preview-hotspot-item" onClick={() => go('map')}>
-                <span className="hotspot-avatar dengue">🦟</span>
-                <div className="hotspot-info">
-                  <strong>Rawalpindi · Dengue Outbreak</strong>
-                  <small>432 cases · Z 3.18 · Aedes aegypti DENV-2</small>
+              {regionsData.length > 0 ? regionsData.slice(0, 4).map(r => (
+                <div className="preview-hotspot-item" key={r.id} onClick={() => go('map')}>
+                  <span className={`hotspot-avatar ${r.primary_disease === 'Dengue' ? 'dengue' : 'typhoid'}`}>
+                    {r.primary_disease === 'Dengue' ? 'D' : 'T'}
+                  </span>
+                  <div className="hotspot-info">
+                    <strong>{r.name} · {r.primary_disease} ({r.risk_level})</strong>
+                    <small>{r.latest_monthly_cases} latest-mo · {r.confirmed_cases_total} total confirmed · Z {r.z_score != null ? Number(r.z_score).toFixed(2) : 'N/A'}</small>
+                  </div>
                 </div>
-              </div>
-              <div className="preview-hotspot-item" onClick={() => go('map')}>
-                <span className="hotspot-avatar typhoid">🧫</span>
-                <div className="hotspot-info">
-                  <strong>Karachi · Typhoid XDR Cluster</strong>
-                  <small>785 cases · Z 3.25 · Salmonella Typhi H58</small>
-                </div>
-              </div>
-              <div className="preview-hotspot-item" onClick={() => go('map')}>
-                <span className="hotspot-avatar typhoid">🧫</span>
-                <div className="hotspot-info">
-                  <strong>Hyderabad · Resistant Typhoid</strong>
-                  <small>275 cases · Z 3.06 · Waterborne Warning</small>
-                </div>
-              </div>
-              <div className="preview-hotspot-item" onClick={() => go('map')}>
-                <span className="hotspot-avatar dengue">🦟</span>
-                <div className="hotspot-info">
-                  <strong>Lahore · Dual Surveillance</strong>
-                  <small>310 cases · Z 2.42 · Mixed Transmission</small>
-                </div>
-              </div>
+              )) : (
+                <div className="empty">Loading city surveillance metrics…</div>
+              )}
             </div>
             <div className="preview-cta-box">
               <div>
