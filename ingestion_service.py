@@ -203,7 +203,8 @@ def evaluate_time_series(
     for item in forecast_records:
         item["Date"] = str(item["Date"])[:10]
 
-    historical_scan = system.risk_detector.scan_historical(clean_df, disease)
+    fitted_vals = np.asarray(fitted_model.fittedvalues, dtype=float)
+    historical_scan = system.risk_detector.scan_historical(clean_df, disease, fitted_values=fitted_vals)
     historical_records = historical_scan.copy()
     historical_records["ds"] = historical_records["ds"].dt.strftime("%Y-%m-%d")
     historical_records["y"] = historical_records["y"].round().astype(int)

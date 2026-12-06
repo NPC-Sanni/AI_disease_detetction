@@ -38,9 +38,29 @@ class InfectiousDiseaseSystem:
         dengue_raw_forecast = self.dengue_forecaster.forecast(steps=months)
         typhoid_raw_forecast = self.typhoid_forecaster.forecast(steps=months)
 
-        # 3. Apply Phase 2 risk assessment to forecasted counts
+        # 3. Apply Phase 2 risk assessment to forecasted counts AND historical actual observations
         dengue_assessed = self.risk_detector.assess_forecast(dengue_raw_forecast, dengue_stats)
         typhoid_assessed = self.risk_detector.assess_forecast(typhoid_raw_forecast, typhoid_stats)
+
+        dengue_hist_scan = self.risk_detector.scan_historical(
+            self.dengue_forecaster.historical_data,
+            "Dengue",
+            fitted_values=self.dengue_forecaster.get_fitted_values(),
+        )
+        typhoid_hist_scan = self.risk_detector.scan_historical(
+            self.typhoid_forecaster.historical_data,
+            "Typhoid",
+            fitted_values=self.typhoid_forecaster.get_fitted_values(),
+        )
+        hist_anomalies_df = pd.concat(
+            [
+                dengue_hist_scan[dengue_hist_scan["Is_Anomaly"] == True],
+                typhoid_hist_scan[typhoid_hist_scan["Is_Anomaly"] == True],
+            ],
+            ignore_index=True,
+        )
+        if not hist_anomalies_df.empty:
+            hist_anomalies_df["ds"] = pd.to_datetime(hist_anomalies_df["ds"]).dt.strftime("%Y-%m-%d")
 
         # 4. Identify high risk periods
         combined = pd.concat([dengue_assessed, typhoid_assessed], ignore_index=True)
@@ -83,7 +103,8 @@ class InfectiousDiseaseSystem:
             "dengue_forecast": dengue_assessed.to_dict(orient="records"),
             "typhoid_forecast": typhoid_assessed.to_dict(orient="records"),
             "combined_schedule": combined,
-            "alerts": anomalies.to_dict(orient="records")
+            "alerts": anomalies.to_dict(orient="records"),
+            "historical_anomalies": hist_anomalies_df.to_dict(orient="records") if not hist_anomalies_df.empty else [],
         }
 
     def screen_patient(

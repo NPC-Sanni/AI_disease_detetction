@@ -23,6 +23,10 @@ TYPHOID_FORECAST_MODEL = SAVED_MODELS_DIR / "typhoid_sarima_monthly.pkl"
 IDENTIFICATION_MODEL = SAVED_MODELS_DIR / "disease_identification_rf.pkl"
 LEGACY_IDENTIFICATION_MODEL = SAVED_MODELS_DIR / "disease_identification_svm.pkl"
 
-# Anomaly detection thresholds (Z-score)
+# Anomaly detection thresholds (Classical Z-score, Iglewicz-Hoaglin Modified Z-score, Residual & Isolation Forest)
 Z_ALERT_THRESHOLD = 2.0
 Z_CRITICAL_THRESHOLD = 3.0
+MODIFIED_Z_ALERT_THRESHOLD = 2.0
+MODIFIED_Z_CRITICAL_THRESHOLD = 3.5
+RESIDUAL_Z_ALERT_THRESHOLD = 2.0
+ISOLATION_FOREST_CONTAMINATION = 0.10
