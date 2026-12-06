@@ -257,7 +257,7 @@ export default function App() {
             </button>
           </div>
         </div>
-        <div className="api-pill"><i className={`dot ${health?.status === 'healthy' ? 'ok' : ''}`}></i><span>{health ? health.status === 'healthy' ? 'API connected' : 'API degraded' : 'Checking API…'}</span></div>
+        <div className="api-pill" title={health?.supabase_database || ''}><i className={`dot ${health?.status === 'healthy' ? 'ok' : ''}`}></i><span>{health ? health.status === 'healthy' ? 'API connected' : 'API live · DB offline' : 'Checking API…'}</span></div>
         <small>Dengue & typhoid monitoring<br />NUML · Final Year Project</small>
       </div>
     </aside>
