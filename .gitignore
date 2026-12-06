@@ -6,6 +6,7 @@ __pycache__/
 # Environment & Test Cache
 .env
 auth_users.json
+alerts_log.jsonl
 venv/
 env/
 .ipynb_checkpoints/

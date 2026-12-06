@@ -29,6 +29,7 @@ import db_client
 import auth_service
 import ingestion_service
 import regional_service
+from alerts.notifier import default_notifier
 
 
 # Global system instance singleton
@@ -203,6 +204,16 @@ class OpenDengueSyncRequest(BaseModel):
         False,
         description="Combine OpenDengue Pakistan records with local baseline series"
     )
+
+
+class TestAlertRequest(BaseModel):
+    disease: Literal["Dengue", "Typhoid"] = "Dengue"
+    month: str = "2026-12-01"
+    risk_level: Literal["Alert", "Critical"] = "Alert"
+    z_score: float = 2.45
+    region: str = "National Surveillance"
+    message: str = "Test outbreak alert triggered via API."
+    dry_run: Optional[bool] = None
 
 
 
@@ -795,6 +806,23 @@ def reset_surveillance_models():
         "success": True,
         "message": "Forecasters restored to baseline datasets and pre-trained models."
     }
+
+
+@app.post("/api/v1/alerts/test", tags=["Cloud Database Integration"])
+def trigger_test_alert(payload: TestAlertRequest):
+    """Triggers a test Alert/Critical email notification (or dry-run log when SMTP is unconfigured)."""
+    result = default_notifier.send_alert(
+        disease=payload.disease,
+        month=payload.month,
+        risk_level=payload.risk_level,
+        z_score=payload.z_score,
+        region=payload.region,
+        message=payload.message,
+        force=True,
+        dry_run=payload.dry_run,
+        persist_db=True,
+    )
+    return {"success": True, "notification": result}
 
 
 @app.get("/api/v1/alerts", tags=["Cloud Database Integration"])

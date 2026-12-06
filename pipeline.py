@@ -66,10 +66,35 @@ class InfectiousDiseaseSystem:
         combined = pd.concat([dengue_assessed, typhoid_assessed], ignore_index=True)
         anomalies = combined[combined["Is_Anomaly"] == True]
 
-        # 5. Optional database sync
+        # 5. Trigger AlertNotifier (deduped by disease+month+level; dry-run if SMTP unconfigured)
+        from alerts.notifier import default_notifier
+        for _, alert in anomalies.iterrows():
+            date_str = str(alert["Date"])[:10]
+            default_notifier.send_alert(
+                disease=alert["Disease"],
+                month=date_str,
+                risk_level=alert["Risk_Level"],
+                z_score=float(alert["Z_Score"]),
+                region="Surveillance Region",
+                message=f"{alert['Disease']} outbreak alert for {date_str}: {alert['Predicted_Cases']} projected cases (Z={alert['Z_Score']:.2f}).",
+                persist_db=save_to_db,
+            )
+        for _, h_alert in hist_anomalies_df.iterrows():
+            date_str = str(h_alert["ds"])[:10]
+            default_notifier.send_alert(
+                disease=h_alert["Disease"],
+                month=date_str,
+                risk_level=h_alert["Risk_Level"],
+                z_score=float(h_alert.get("Modified_Z_Score", h_alert["Z_Score"])),
+                region="Historical Surveillance",
+                message=f"Observed {h_alert['Disease']} anomaly in {date_str}: {int(h_alert['y'])} cases (Mod-Z={h_alert['Modified_Z_Score']:.2f}).",
+                persist_db=False,
+            )
+
+        # 6. Optional database sync
         if save_to_db:
             try:
-                from db_client import log_forecast_record, create_outbreak_alert
+                from db_client import log_forecast_record
                 for _, row in combined.iterrows():
                     date_str = str(row["Date"])[:10]
                     log_forecast_record(
@@ -81,14 +106,6 @@ class InfectiousDiseaseSystem:
                         baseline_mean=float(row["Baseline_Mean"]),
                         baseline_std=float(row["Baseline_Std"]),
                         model_name="Holt-Winters" if row["Disease"] == "Dengue" else "SARIMA"
-                    )
-                for _, alert in anomalies.iterrows():
-                    create_outbreak_alert(
-                        disease=alert["Disease"],
-                        region="Surveillance Region",
-                        risk_level=alert["Risk_Level"],
-                        z_score=float(alert["Z_Score"]),
-                        message=f"{alert['Disease']} outbreak alert for {str(alert['Date'])[:10]}: {alert['Predicted_Cases']} cases (Z={alert['Z_Score']:.2f})."
                     )
                 print("Surveillance forecasts and alerts successfully synchronized to Supabase.")
             except Exception as e:
