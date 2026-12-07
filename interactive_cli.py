@@ -1,6 +1,6 @@
 """
 Interactive CLI for Final Year Project (FYP):
-AI-Based Infectious Disease Detection & Monitoring System
+Syndromic Event Early Warning System
 """
 
 import sys
@@ -16,7 +16,7 @@ import config
 
 def print_banner():
     print("=" * 70)
-    print("  AI-BASED INFECTIOUS DISEASE DETECTION & MONITORING SYSTEM (FYP)")
+    print(" Syndromic Event Early Warning System (FYP)")
     print("  NUML Final Year Project - Dengue & Typhoid Surveillance")
     print("=" * 70)
 
