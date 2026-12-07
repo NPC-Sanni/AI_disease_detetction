@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    container_name: pulsewatch-backend
+    container_name: Syndromic_Event_Early_Warning_System-backend
     ports:
       - "8000:8000"
     env_file:
@@ -19,7 +19,7 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_URL: http://localhost:8000
-    container_name: pulsewatch-frontend
+    container_name: Syndromic_Event_Early_Warning_System-frontend
     ports:
       - "3000:80"
     depends_on:
